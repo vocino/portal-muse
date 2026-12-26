@@ -7,7 +7,7 @@
 +# Portal bridge delivery (mDNS resolve + token POST). Gated so the same
 +# tree still builds stock firmware with bridge mode off.
 +if(CONFIG_HOMEHUB_BRIDGE_MODE)
-+    list(APPEND GADGET_SRCS "bridge_mdns.c" "bridge_post.c")
++    list(APPEND GADGET_SRCS "bridge_mdns.c" "bridge_post.c" "bridge_test.c")
 +endif()
 +
  if(CONFIG_MUSE_ENABLED)

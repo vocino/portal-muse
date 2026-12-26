@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Assemble + build the Ember bridge firmware from the stock SDK tree.
-# Usage: bridge-firmware/assemble.sh [build|flash|monitor|flash-monitor] [PORT]
+# Usage: bridge-firmware/assemble.sh [build|flash|monitor|flash-monitor] [PORT] [OVERLAY]
+# OVERLAY defaults to 'bridge'; 'bridge-test' builds the plumbing-test variant.
 # The work tree (bridge-gadget/, gitignored) is rebuilt from upstream + the
 # committed patchset whenever this runs, so edits always go in
 # bridge-firmware/{src,patches} and are applied here.
@@ -13,13 +14,28 @@ WORK="$ROOT/bridge-gadget"
 
 ACTION="${1:-build}"
 PORT="${2:-}"
+OVERLAY="${3:-bridge}"
 
 echo ">> assembling $WORK from stock + patchset"
 rm -rf "$WORK"
 cp -a "$UPSTREAM" "$WORK"
 rm -rf "$WORK/.git" "$WORK/build" "$WORK/build-"*
 cp "$HERE"/src/bridge_* "$WORK/main/"
-cp "$HERE/sdkconfig.bridge" "$WORK/devices/sdkconfig.bridge"
+cp "$HERE/sdkconfig.$OVERLAY" "$WORK/devices/sdkconfig.$OVERLAY"
+
+# Optional local test Wi-Fi (never committed): local-config/wifi.txt holds
+# ssid on line 1, password on line 2. Values are never echoed.
+WIFI_EXTRA=""
+WIFI_FILE="$ROOT/local-config/wifi.txt"
+if [ -f "$WIFI_FILE" ]; then
+  WIFI_SSID=$(sed -n '1p' "$WIFI_FILE" | tr -d '\r\n')
+  WIFI_PASS=$(sed -n '2p' "$WIFI_FILE" | tr -d '\r\n')
+  {
+    printf 'CONFIG_HOMEHUB_TEST_WIFI_SSID="%s"\n' "$(printf '%s' "$WIFI_SSID" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    printf 'CONFIG_HOMEHUB_TEST_WIFI_PASS="%s"\n' "$(printf '%s' "$WIFI_PASS" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  } > "$WORK/devices/sdkconfig.wifi-local"
+  WIFI_EXTRA=";devices/sdkconfig.wifi-local"
+fi
 
 # Optional local SDK token (never committed): local-config/sdk-token.txt holds
 # the raw token; it becomes a generated defaults file, never echoed.
@@ -58,8 +74,8 @@ case "$ACTION" in
 esac
 
 cd "$WORK"
-exec idf.py -B build-bridge \
+exec idf.py -B "build-$OVERLAY" \
   -DIDF_TARGET=esp32c5 \
-  -DSDKCONFIG=build-bridge/sdkconfig \
-  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.bridge$TOKEN_EXTRA" \
+  -DSDKCONFIG="build-$OVERLAY/sdkconfig" \
+  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.$OVERLAY$TOKEN_EXTRA$WIFI_EXTRA" \
   ${PORT_ARGS[@]+"${PORT_ARGS[@]}"} "$ACTION"

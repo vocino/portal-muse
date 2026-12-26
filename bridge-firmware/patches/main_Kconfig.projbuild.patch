@@ -1,6 +1,6 @@
 --- a/main/Kconfig.projbuild
 +++ b/main/Kconfig.projbuild
-@@ -145,6 +145,24 @@
+@@ -145,6 +145,44 @@
              prefix: MuseGadget-Disp in the open-source build, HomeLink-Disp in
              the internal one.
  
@@ -21,6 +21,26 @@
 +            _emberprovision._tcp service and POST the device tokens to it
 +            instead of opening a VM session. Tokens stay in RAM and are
 +            zeroized after delivery; nothing is persisted.
++
++    config HOMEHUB_BRIDGE_PLUMBING_TEST
++        bool "Plumbing self-test on BOOT-held boot (test builds only)"
++        default n
++        help
++            If BOOT is held at reset, join the test Wi-Fi and POST synthetic
++            tokens to the matching fake receiver instead of booting normally.
++            Never touches the live Portal or any real token.
++
++    config HOMEHUB_TEST_WIFI_SSID
++        string "Plumbing test Wi-Fi SSID"
++        default ""
++        help
++            Set from a local fragment at build time; never committed.
++
++    config HOMEHUB_TEST_WIFI_PASS
++        string "Plumbing test Wi-Fi password"
++        default ""
++        help
++            Set from a local fragment at build time; never committed.
 +
      config HOMEHUB_BUTTON_GPIO
          int "Active-low setup/reset button GPIO"

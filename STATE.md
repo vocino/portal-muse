@@ -92,6 +92,18 @@ hangs up and the app reports the gadget has no SDK token. Proven:
 Next: rebuild control + bridge with the user's SDK token (local file only),
 reflash, tap again; expect wifi_scan -> provision_v2 on the control.
 
+## Control PASS (Dec 25, tokenized stock)
+
+Second tap with the token: wifi_scan, user picks kitchen Wi-Fi,
+provision_v2, wifi_connected, token refresh HTTP 200, auth_ok, setup
+complete, BLE off, Noise handshake to the Muse VM, link.register acked,
+tunnel open, app shows connected. Phone/app/account/RF fully exonerated.
+No firmware diff needed for pairing itself.
+Next: synthetic plumbing test (bridge-test build + fake receiver + BOOT
+hold) needs kitchen Wi-Fi in local-config/wifi.txt (line 1 ssid, line 2
+pass, gitignored, never in chat). Then flash the real bridge and run the
+live provision -> Portal POST rehearsal.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).

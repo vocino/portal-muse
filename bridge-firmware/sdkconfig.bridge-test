@@ -1,0 +1,10 @@
+# Plumbing-test bridge (XIAO ESP32-C5): test BLE name plus the BOOT-held
+# synthetic self-test. Wi-Fi creds come from a local fragment (never
+# committed). The fake receiver advertises the test ble name; the live
+# Portal never sees this build's traffic.
+CONFIG_HOMEHUB_LED_BACKEND_DEVKIT_GPIO27=n
+CONFIG_HOMEHUB_LED_BACKEND_NONE=y
+CONFIG_HOMEHUB_BUTTON_GPIO=28
+CONFIG_HOMEHUB_BLE_NAME_FIXED="MuseGadget-TEST01"
+CONFIG_HOMEHUB_BRIDGE_MODE=y
+CONFIG_HOMEHUB_BRIDGE_PLUMBING_TEST=y

@@ -1,0 +1,20 @@
+--- a/main/main.c
++++ b/main/main.c
+@@ -17,11 +17,17 @@
+ #include "app.h"
+ #include "esp_log.h"
+ #include "diagnostic_log.h"
++#if CONFIG_HOMEHUB_BRIDGE_PLUMBING_TEST
++#include "bridge_test.h"
++#endif
+ #if CONFIG_MUSE_ENABLED
+ #include "muse_glue.h"
+ #endif
+ 
+ void app_main(void) {
++#if CONFIG_HOMEHUB_BRIDGE_PLUMBING_TEST
++    bridge_plumbing_boot_test();
++#endif
+ #if CONFIG_HOMEHUB_SUPPORT_BUG_REPORT
+     if (!diagnostic_log_init()) {
+         ESP_LOGW("link.main",
