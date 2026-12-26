@@ -675,7 +675,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- pairing walkthrough (device-led, rehearsed on Lucy) ----------
+    // ---------- pairing walkthrough (device-led, rehearsed on a test account) ----------
 
     private val tourSteps = listOf(
         "Say Hey Ember." to "She turns toward you and listens.",
@@ -733,7 +733,7 @@ class MainActivity : Activity() {
                 pairHero(groupedCode(pairCode))
             }
             "account" -> {
-                val who = intent.getStringExtra("account") ?: "Lucy"
+                val who = intent.getStringExtra("account") ?: "Test User"
                 renderStage("Pairing as $who.", "Is this you? Ember will live in this account.", null, null)
                 pairButtons("Yes, it is me", "confirm", "Not me", "fail-account")
             }
