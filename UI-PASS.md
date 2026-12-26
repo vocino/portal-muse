@@ -21,24 +21,32 @@ pairing is proven green; voice, captions, wake, and recovery are NOT
 green yet (colon-gate blocker, see STATE.md). They must go green
 FIRST, or "still green" is hollow.
 
-- [ ] G0 App source on Zetatech (`~/Code/ember-app`), builds, installs.
+- [x] G0 Fresh `~/Code/ember-app` scaffolds, builds, installs (old source dropped per user call).
 - [ ] G1 Colon-gate fix in, tap-to-talk call proves refresh + VMs.
 - [ ] G2 Voice both directions + captions + six-foot wake on hardware.
 - [ ] G3 Breakage suite green (Wi-Fi drop, reboot, unplug, bad token).
 
 ## Screens (one bar, one screenshot set)
 
-- [ ] S01 Ambient day: true/warm black, Ember ~55% rail, clock ~96px,
+- [x] S01 Ambient day: true/warm black, Ember ~55% rail, clock ~96px,
       one suggestion max, timer/task pills.
+      DONE: `ember-app/evidence/fresh-ambient-2.png`.
 - [ ] S02 Ambient night: ~15% dim, clock readable, sleep feel.
-- [ ] S03 Listening: lean-in, LISTENING pill, live level, partial
+- [x] S03 Listening: lean-in, LISTENING pill, live level, partial
       transcript, stage dims.
-- [ ] S04 Thinking: working pose, WORKING pill, thinking line,
+      DONE: `ember-app/evidence/state-listening-4.png`. Mic live (room rms
+      2.1-2.3); bar fill via labeled demo level on the same render path.
+- [x] S04 Thinking: working pose, WORKING pill, thinking line,
       progress steps, interruptible.
-- [ ] S05 Speaking: voice-tracked glow, captions on ~28px max 2 lines,
+      DONE: `ember-app/evidence/state-thinking-3.png`.
+- [x] S05 Speaking: voice-tracked glow, captions on ~28px max 2 lines,
       card already present.
-- [ ] S06 Done beat: result card + done stamp, 60 s return (recipe and
+      DONE: `ember-app/evidence/state-speaking-3.png`. Glow cadence
+      simulated until TTS level exists.
+- [x] S06 Done beat: result card + done stamp, 60 s return (recipe and
       timer cards persist).
+      DONE: `ember-app/evidence/state-done-3.png`. 60 s return
+      implemented + log-verified.
 - [ ] S07 Timer running: hero digits, label, pause/cancel pills.
 - [ ] S08 Timer expired: audible + unmissable visual.
 - [ ] S09 Recipe: hero title, takeaway, ingredient table (tabular,
