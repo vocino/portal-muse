@@ -2,8 +2,12 @@ package com.vocino.embercharm
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.text.InputType
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -15,15 +19,19 @@ import android.view.View
 import android.graphics.Paint
 import android.media.AudioManager
 import android.view.GestureDetector
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.inputmethod.EditorInfo
 import android.media.ToneGenerator
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -52,6 +60,11 @@ class MainActivity : Activity() {
     private var timerTick: Runnable? = null
     private val tasks = mutableListOf<Pair<String, String>>()
     private var pairCode = "482916"
+    private lateinit var settings: EmberSettings
+    private var connection = ConnectionStatus()
+    private var pairLink: PairStatus? = null
+    private var showToken = false
+    private var speaker: Speaker? = null
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -63,11 +76,17 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        settings = EmberSettings(this)
+        speaker = Speaker(this)
         hideSystemBars()
         wireOrbGestures()
         renderIdle()
         tickClock()
         handleStateIntent(intent)
+        renderConnection()
+        // Cold start with no lab keys routes through setup; installs that
+        // were paired before setup existed go straight home via SetupFacts.
+        if (!hasLabKeys(intent)) routeSetup()
     }
 
     private fun wireOrbGestures() {
@@ -77,8 +96,21 @@ class MainActivity : Activity() {
                 return true
             }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                Log.i(TAG, "ember tapped")
-                orb.react()
+                // The one button: tap toggles mute. Guarded to ambient —
+                // mid-conversation or mid-setup a tap only acknowledges,
+                // never steals the state.
+                if (state == VoiceState.MUTED) {
+                    Log.i(TAG, "ember tapped; unmuting")
+                    setState(VoiceState.IDLE)
+                    orb.react()
+                    Log.i(TAG, "ember is back")
+                } else if (state == VoiceState.IDLE) {
+                    Log.i(TAG, "ember tapped; muting")
+                    setState(VoiceState.MUTED)
+                } else {
+                    Log.i(TAG, "ember tapped")
+                    orb.react()
+                }
                 return true
             }
             override fun onFling(
@@ -109,7 +141,14 @@ class MainActivity : Activity() {
     override fun onPause() {
         ui.removeCallbacks(clockTick)
         stopMic()
+        speaker?.stop()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        speaker?.shutdown()
+        speaker = null
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -133,16 +172,34 @@ class MainActivity : Activity() {
     // am start -n com.vocino.embercharm/.MainActivity -e state LISTENING
     //   [-e caption ...] [-e title ...] [-e body ...] [-e steps ...]
     // Content extras stand in for future backend strings; the render path
-    // is the same one the backend will call.
+    // is the same one the backend will call. Setup/connection extras live
+    // in handleSetupExtras below; pair/tasks/card run with or without -e state.
 
     private fun handleStateIntent(intent: Intent?) {
-        val name = intent?.getStringExtra("state") ?: return
-        val next = try {
-            VoiceState.valueOf(name.uppercase(Locale.US))
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "unknown state $name")
-            return
+        handleSetupExtras(intent)
+        if (intent == null) return
+        intent.getStringExtra("state")?.let { name ->
+            val next = try {
+                VoiceState.valueOf(name.uppercase(Locale.US))
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "unknown state $name")
+                return
+            }
+            handleStateLab(intent, next)
         }
+        intent.getStringExtra("tasks")?.let { renderTasks(it) }
+        intent.getStringExtra("pair")?.let { showPairStep(it, intent) }
+        if (intent.hasExtra("blink")) {
+            findViewById<EmberOrbView>(R.id.orb)?.blink()
+            Log.i(TAG, "ember blinks")
+        }
+        if (intent.hasExtra("glance")) {
+            findViewById<EmberOrbView>(R.id.orb)?.glance()
+            Log.i(TAG, "ember glances at the card")
+        }
+    }
+
+    private fun handleStateLab(intent: Intent, next: VoiceState) {
         demoLevel = if (intent.hasExtra("demolevel")) {
             intent.getFloatExtra("demolevel", 0f).coerceIn(0f, 1f).also {
                 Log.i(TAG, "demo level $it (screenshot layout proof; mic stays live)")
@@ -175,8 +232,6 @@ class MainActivity : Activity() {
             "refine" -> refineCard(intent)
             "clear" -> clearCard()
         }
-        intent.getStringExtra("tasks")?.let { renderTasks(it) }
-        intent.getStringExtra("pair")?.let { showPairStep(it, intent) }
     }
 
     private fun setState(
@@ -191,11 +246,23 @@ class MainActivity : Activity() {
         camera: Boolean = false,
         hwmuted: Boolean = false,
         keepCard: Boolean = false,
+        celebrateBeat: Boolean = true,
     ) {
         returnToIdle?.let { ui.removeCallbacks(it) }
         returnToIdle = null
+        val enteringListening = next == VoiceState.LISTENING && state != VoiceState.LISTENING
+        val enteringError = next == VoiceState.ERROR && state != VoiceState.ERROR
+        val enteringMuted = next == VoiceState.MUTED && state != VoiceState.MUTED
         state = next
         Log.i(TAG, "state -> $next")
+        // Voice carries the takeaway: anything said aloud stops the
+        // moment she leaves SPEAKING — mute, error, and all.
+        if (next != VoiceState.SPEAKING) speaker?.stop()
+        if (next != VoiceState.PAIRING) {
+            pairHero(null)
+            pairButtons(null, null, null, null)
+            hideSetupViews()
+        }
 
         val pill = findViewById<TextView>(R.id.statePill)
         val partial = findViewById<TextView>(R.id.partialCaption)
@@ -227,12 +294,28 @@ class MainActivity : Activity() {
         }
 
         orb.mode = when (next) {
-            VoiceState.LISTENING -> EmberOrbView.Mode.LISTENING
+            // Recording borrows the listening body: mic open, leaning
+            // in, level-live. The yellow banner carries the distinction.
+            VoiceState.LISTENING, VoiceState.RECORDING -> EmberOrbView.Mode.LISTENING
             VoiceState.THINKING -> EmberOrbView.Mode.THINKING
             VoiceState.SPEAKING -> EmberOrbView.Mode.SPEAKING
             VoiceState.MUTED -> EmberOrbView.Mode.MUTED
-            VoiceState.ERROR, VoiceState.OFFLINE -> EmberOrbView.Mode.WITHDRAWN
+            VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.NIGHT -> EmberOrbView.Mode.WITHDRAWN
             else -> EmberOrbView.Mode.IDLE
+        }
+        if (enteringListening) {
+            orb.wake()
+            Log.i(TAG, "ember perks up")
+        }
+        if (enteringError) {
+            orb.puzzled()
+            Log.i(TAG, "ember is puzzled")
+        }
+        if (enteringMuted) {
+            // Muting lands instead of snapping: the settle beat plays
+            // in the fresh red colors, then the orb goes still.
+            orb.settle()
+            Log.i(TAG, "ember goes quiet")
         }
 
         val queuePill = findViewById<TextView>(R.id.queuePill)
@@ -265,13 +348,18 @@ class MainActivity : Activity() {
             VoiceState.IDLE -> renderIdle()
             VoiceState.LISTENING -> renderStage(title, body, null, null)
             VoiceState.THINKING -> renderStage(title, body, steps, null)
-            VoiceState.SPEAKING -> renderStage(title, body, null, null)
+            VoiceState.SPEAKING -> {
+                renderStage(title, body, null, null)
+                val said = caption?.takeIf { it.isNotBlank() }
+                    ?: listOfNotNull(title, body).joinToString(". ").trim()
+                if (said.isNotEmpty()) speaker?.speak(said)
+            }
             VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.MUTED,
             VoiceState.UPDATING, VoiceState.NIGHT -> renderStage(title, body, steps, null)
             VoiceState.PAIRING -> renderStage(title, body, steps, null)
             VoiceState.RECORDING -> renderStage(title, body, null, null)
             VoiceState.DONE -> {
-                orb.celebrate()
+                if (celebrateBeat) orb.celebrate()
                 renderStage(title, body, null, doneStampText())
                 returnToIdle = Runnable {
                     Log.i(TAG, "done: 60 s elapsed, returning to ambient")
@@ -342,6 +430,8 @@ class MainActivity : Activity() {
 
     private fun mountCard(layout: Int): View {
         findViewById<EmberOrbView>(R.id.orb)?.apron = false
+        findViewById<EmberOrbView>(R.id.orb)?.glance()
+        Log.i(TAG, "ember glances at the card")
         stopTimerEngine()
         val host = stageCardHost()
         host.removeAllViews()
@@ -411,6 +501,8 @@ class MainActivity : Activity() {
 
     private fun expireTimer() {
         Log.i(TAG, "timer expired: $timerLabel, beeping")
+        findViewById<EmberOrbView>(R.id.orb)?.celebrate()
+        Log.i(TAG, "ember celebrates the timer")
         try {
             val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
             tone.startTone(ToneGenerator.TONE_PROP_ACK, 600)
@@ -481,6 +573,10 @@ class MainActivity : Activity() {
                 }
                 name.alpha = if (done) 0.5f else 1f
                 Log.i(TAG, "ingredient ${if (done) "checked" else "unchecked"}: ${name.text}")
+                if (done) {
+                    findViewById<EmberOrbView>(R.id.orb)?.react()
+                    Log.i(TAG, "ember nods")
+                }
             }
             table.addView(row)
             rows++
@@ -618,7 +714,9 @@ class MainActivity : Activity() {
         card.findViewById<Button>(R.id.approvalDont).setOnClickListener {
             Log.i(TAG, "approval: declined")
             clearCard()
-            setState(VoiceState.DONE, title = "Okay, I won't.", body = ask)
+            findViewById<EmberOrbView>(R.id.orb)?.settle()
+            Log.i(TAG, "ember accepts the decline")
+            setState(VoiceState.DONE, title = "Okay, I won't.", body = ask, celebrateBeat = false)
         }
     }
 
@@ -680,7 +778,7 @@ class MainActivity : Activity() {
     private val tourSteps = listOf(
         "Say Hey Ember." to "She turns toward you and listens.",
         "Tap Ember to mute." to "One tap quiets her instantly.",
-        "Swipe down for history." to "Everything she said, kept.",
+        "Flick Ember." to "A little spin, just for fun.",
         "Say Set a timer." to "Timers just work.",
     )
 
@@ -719,18 +817,39 @@ class MainActivity : Activity() {
         pairButtons(null, null, null, null)
         findViewById<ProgressBar>(R.id.updateProgress).visibility = View.GONE
         findViewById<TextView>(R.id.queuePill).visibility = View.GONE
+        hideSetupViews()
+        showStepDots(step)
+        markSetupShown(step, intent)
         Log.i(TAG, "pair step: $step")
         when (step) {
+            "token" -> {
+                renderStage(
+                    "Connect your Muse account.",
+                    "Muse needs your developer token to add this Portal to your account. " +
+                        "Create one at gadgets.muse.ai, then type it here.",
+                    null, null,
+                )
+                showTokenStep()
+            }
+            "name" -> {
+                renderStage(
+                    "Name this Portal.",
+                    "This is the name you'll see for it in the Muse app on your phone.",
+                    null, null,
+                )
+                showNameStep()
+            }
             "wake" -> {
                 findViewById<EmberOrbView>(R.id.orb)?.tumble()
                 Log.i(TAG, "ember waves (placeholder until wave art)")
                 renderStage(
                     "Ready when you are.",
-                    "Open the Muse app, tap Add Device, choose Portal Ember.",
+                    "Open the Muse app, tap Add Device, choose ${settings.name}.",
                     null, null,
                 )
                 pairCode = intent.getStringExtra("code") ?: pairCode
                 pairHero(groupedCode(pairCode))
+                renderPairLine(intent)
             }
             "account" -> {
                 val who = intent.getStringExtra("account") ?: "Test User"
@@ -781,6 +900,14 @@ class MainActivity : Activity() {
             "connected" -> {
                 findViewById<EmberOrbView>(R.id.orb)?.celebrate()
                 renderStage("Connected to Ember.", "Her voice is on its way. Say Hey Ember.", null, null)
+                if (intent.getBooleanExtra("flow", false)) {
+                    pairButtons("Take the tour", "tour", "Done", "done-setup")
+                }
+            }
+            "done-setup" -> {
+                settings.paired = true
+                finishSetup()
+                setState(VoiceState.IDLE)
             }
             "tour" -> showTourCard(intent.getIntExtra("tourstep", 0))
             "starters" -> showStartersCard(intent)
@@ -813,6 +940,267 @@ class MainActivity : Activity() {
         pairButtons(action, to, null, null)
     }
 
+    // ---------- setup flow (gated onboarding, resumable across restarts) ----------
+
+    private fun routeSetup() {
+        val facts = SetupFacts(settings.hasToken, settings.named, settings.paired, settings.setup)
+        when (val s = facts.screen) {
+            is SetupScreen.Setup -> {
+                val to = when (s.step) {
+                    SetupStep.Token -> "token"
+                    SetupStep.Name -> "name"
+                    SetupStep.Pair -> "wake"
+                    SetupStep.HeyEmber -> "privacy"
+                }
+                showPairStep(to, Intent().putExtra("flow", true))
+            }
+            // No backend yet: pairing state is unreported, so keep gate order
+            // by named instead of stranding installs on a spinner. The
+            // backend's first paired report flips this to Home via SetupFacts.
+            SetupScreen.Loading -> {
+                val to = if (!settings.named) "name" else "wake"
+                showPairStep(to, Intent().putExtra("flow", true))
+            }
+            SetupScreen.Home -> Unit // already ambient
+        }
+    }
+
+    private fun hasLabKeys(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return intent.hasExtra("state") || intent.hasExtra("card") || intent.hasExtra("tasks") ||
+            intent.hasExtra("pair") || intent.hasExtra("sdkToken") || intent.hasExtra("name") ||
+            intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag")
+    }
+
+    private fun hideSetupViews() {
+        findViewById<EditText>(R.id.setupInput).visibility = View.GONE
+        findViewById<TextView>(R.id.setupVerdict).visibility = View.GONE
+        findViewById<TextView>(R.id.stepDots).visibility = View.GONE
+    }
+
+    private fun showStepDots(step: String) {
+        val gated = when (step) {
+            "token" -> SetupStep.Token
+            "name" -> SetupStep.Name
+            "wake", "account", "confirm", "wifi" -> SetupStep.Pair
+            "privacy" -> SetupStep.HeyEmber
+            else -> null
+        } ?: return
+        val dots = findViewById<TextView>(R.id.stepDots)
+        dots.visibility = View.VISIBLE
+        dots.text = stepCounter(gated)
+    }
+
+    private fun markSetupShown(step: String, intent: Intent) {
+        if (!intent.getBooleanExtra("flow", false)) return
+        if (step !in setOf("token", "name", "wake", "account", "confirm", "wifi", "privacy")) return
+        if (settings.setup == SetupProgress.NotStarted) {
+            settings.setup = SetupProgress.Started
+            Log.i(TAG, "setup started")
+        }
+    }
+
+    private fun finishSetup() {
+        if (settings.setup != SetupProgress.Finished) {
+            settings.setup = SetupProgress.Finished
+            Log.i(TAG, "setup finished")
+        }
+    }
+
+    private fun showVerdict(text: String, colorRes: Int) {
+        val verdict = findViewById<TextView>(R.id.setupVerdict)
+        verdict.visibility = View.VISIBLE
+        verdict.text = text
+        verdict.setTextColor(getColor(colorRes))
+    }
+
+    private fun showTokenStep() {
+        val input = findViewById<EditText>(R.id.setupInput)
+        input.visibility = View.VISIBLE
+        input.hint = "mgst_…"
+        input.setText("")
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        findViewById<TextView>(R.id.setupVerdict).visibility = View.GONE
+        showToken = false
+        val save = findViewById<Button>(R.id.recoveryButton)
+        save.visibility = View.VISIBLE
+        save.text = "Save & verify"
+        fun saveToken() {
+            val token = SdkToken.parse(input.text.toString())
+            if (token == null) {
+                showVerdict(TokenCheck.Malformed.line(), R.color.muted_red)
+                Log.i(TAG, "token rejected: malformed")
+                return
+            }
+            settings.sdkToken = token
+            input.setText("")
+            val check = savedTokenCheck(settings.paired, connection)
+            val color = when (check) {
+                is TokenCheck.Malformed -> R.color.muted_red
+                is TokenCheck.Offline -> R.color.warn_amber
+                TokenCheck.Checking -> R.color.secondary
+                else -> R.color.ok_green
+            }
+            showVerdict(check.line(), color)
+            Log.i(TAG, "token saved (${settings.tokenHint})")
+            ui.postDelayed({
+                if (state == VoiceState.PAIRING) {
+                    val next = if (settings.named) "wake" else "name"
+                    showPairStep(next, Intent().putExtra("flow", true))
+                }
+            }, 900)
+        }
+        save.setOnClickListener { saveToken() }
+        // The keyboard's Done key saves: it is the only submission path
+        // visible while the keyboard covers the buttons. Guarded to fire
+        // once: a raw Enter delivers both down and up to this listener.
+        input.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                    event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                saveToken()
+            }
+            true
+        }
+        val toggle = findViewById<Button>(R.id.pairSecondary)
+        toggle.visibility = View.VISIBLE
+        toggle.text = "Show"
+        toggle.setOnClickListener {
+            showToken = !showToken
+            input.inputType = if (showToken) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            toggle.text = if (showToken) "Hide" else "Show"
+            input.setSelection(input.text.length)
+        }
+    }
+
+    private fun showNameStep() {
+        val input = findViewById<EditText>(R.id.setupInput)
+        input.visibility = View.VISIBLE
+        input.hint = "Name"
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        input.setText(settings.name)
+        findViewById<TextView>(R.id.setupVerdict).visibility = View.GONE
+        val cont = findViewById<Button>(R.id.recoveryButton)
+        cont.visibility = View.VISIBLE
+        cont.text = "Continue"
+        fun go() {
+            val name = input.text.toString()
+            if (name.isBlank()) return
+            settings.name = name
+            Log.i(TAG, "renamed to ${settings.name}")
+            showPairStep("wake", Intent().putExtra("flow", true))
+        }
+        cont.setOnClickListener { go() }
+        input.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                    event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                go()
+            }
+            true
+        }
+        findViewById<Button>(R.id.pairSecondary).visibility = View.GONE
+    }
+
+    private fun renderPairLine(intent: Intent) {
+        if (pairLink == null && !intent.getBooleanExtra("flow", false)) return
+        val line = pairLink.line()
+        val color = if (pairLink?.state == PairState.Paired) R.color.ok_green else R.color.secondary
+        showVerdict(line.text, color)
+        if (line.retry) {
+            val retry = findViewById<Button>(R.id.recoveryButton)
+            retry.visibility = View.VISIBLE
+            retry.text = "Try again"
+            retry.setOnClickListener {
+                pairLink = PairStatus(PairState.Open, settings.name)
+                Log.i(TAG, "pair: try again")
+                showPairStep("wake", intent)
+            }
+        }
+    }
+
+    // Lab: -e sdkToken mgst_... | -e name "Kitchen" | -e connection <phase>
+    //   [-e connError ...] | -e pairState <state> [-e pairError ...] [-e gadget ...]
+    //   | --ez wake true | -e diag 1 | -e setupReset 1 | -e setupFinish 1
+    // The Portal has no on-screen keyboard path for tokens, so adb is the
+    // real token route until a companion owns it — same as wobsoriano documents.
+
+    private fun handleSetupExtras(intent: Intent?) {
+        if (intent == null) return
+        if (intent.hasExtra("setupReset")) {
+            settings.resetSetup()
+            connection = ConnectionStatus()
+            pairLink = null
+            Log.i(TAG, "setup reset to first run")
+        }
+        intent.getStringExtra("sdkToken")?.let { raw ->
+            val token = SdkToken.parse(raw)
+            if (token == null) {
+                Log.w(TAG, "sdkToken extra malformed; ignored")
+            } else {
+                settings.sdkToken = token
+                Log.i(TAG, "sdkToken extra saved (${settings.tokenHint})")
+            }
+        }
+        intent.getStringExtra("name")?.let {
+            if (it.isNotBlank()) {
+                settings.name = it
+                Log.i(TAG, "renamed to ${settings.name}")
+            }
+        }
+        if (intent.hasExtra("connection")) {
+            val phase = connectionPhaseOf(intent.getStringExtra("connection"))
+            connection = ConnectionStatus(phase, intent.getStringExtra("connError").orEmpty())
+            Log.i(TAG, "connection -> $phase" +
+                connection.error.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty())
+            renderConnection()
+        }
+        pairStateOf(intent.getStringExtra("pairState"))?.let {
+            pairLink = PairStatus(
+                it,
+                intent.getStringExtra("gadget") ?: settings.name,
+                intent.getStringExtra("pairError").orEmpty(),
+            )
+            Log.i(TAG, "pair link -> $it")
+        }
+        if (intent.hasExtra("wake")) {
+            settings.wakeEnabled = intent.getBooleanExtra("wake", false)
+            Log.i(TAG, "wake -> ${settings.wakeEnabled}")
+        }
+        if (intent.hasExtra("setupFinish")) finishSetup()
+        if (intent.hasExtra("diag")) logDiagnostics()
+    }
+
+    private fun renderConnection() {
+        val line = findViewById<TextView>(R.id.connectionLine) ?: return
+        line.text = "● ${connection.label}"
+        line.setTextColor(getColor(when (connection.phase) {
+            ConnectionPhase.Online -> R.color.ok_green
+            ConnectionPhase.Unpaired, ConnectionPhase.Unknown -> R.color.secondary
+            else -> R.color.warn_amber
+        }))
+    }
+
+    private fun logDiagnostics() {
+        val facts = DiagnosticFacts(
+            version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "dev",
+            manufacturer = Build.MANUFACTURER, model = Build.MODEL, release = Build.VERSION.RELEASE,
+            name = settings.name, hasToken = settings.hasToken, setup = settings.setup,
+            connection = connection, pairing = pairLink, wakeEnabled = settings.wakeEnabled,
+        )
+        val text = diagnostics(facts)
+        text.lines().forEach { Log.i(TAG, "diag: $it") }
+        getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("Ember diagnostics", text))
+        Toast.makeText(this, "Diagnostics copied", Toast.LENGTH_SHORT).show()
+    }
+
     private fun showTourCard(index: Int) {
         val i = index.coerceIn(0, tourSteps.size - 1)
         activeCard = "tour"
@@ -826,6 +1214,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (i == tourSteps.size - 1) {
                     Log.i(TAG, "tour finished")
+                    finishSetup()
                     clearCard()
                     setState(VoiceState.DONE, title = "Tour done.", body = "Sixty seconds, flat.")
                 } else {
@@ -842,6 +1231,7 @@ class MainActivity : Activity() {
             intent.getStringExtra("greeting") ?: "What sounds good?"
         fun start(what: String) {
             Log.i(TAG, "starter tapped: $what")
+            finishSetup()
             clearCard()
             setState(VoiceState.THINKING, title = "Starting $what.", body = "")
         }
@@ -858,7 +1248,7 @@ class MainActivity : Activity() {
             in 17..21 -> "Good evening."
             else -> "Still up?"
         }
-        renderStage(greeting, "Say \u201CHey Ember\u201D to begin.", null, null)
+        renderStage(greeting, ambientLine(connection, null, null), null, null)
     }
 
     private fun swapText(view: TextView, text: String) {
@@ -963,7 +1353,7 @@ class MainActivity : Activity() {
                     ui.post {
                         findViewById<LevelBarView>(R.id.levelBar)?.level = level
                         val orb = findViewById<EmberOrbView>(R.id.orb)
-                        if (state == VoiceState.LISTENING) orb?.voiceLevel = level
+                        if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = level
                     }
                 }
             } catch (e: Exception) {

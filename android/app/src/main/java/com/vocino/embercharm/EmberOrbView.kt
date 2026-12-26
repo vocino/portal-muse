@@ -44,6 +44,11 @@ class EmberOrbView @JvmOverloads constructor(
     private var celebrateAt = 0L
     private var reactAt = 0L
     private var tumbleAt = 0L
+    private var blinkAt = 0L
+    private var glanceAt = 0L
+    private var wakeAt = 0L
+    private var settleAt = 0L
+    private var puzzledAt = 0L
     private val startAt = System.currentTimeMillis()
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -68,6 +73,51 @@ class EmberOrbView @JvmOverloads constructor(
     /** Flick tumble: one ~800 ms highlight sweep, eased out. */
     fun tumble() {
         tumbleAt = System.currentTimeMillis()
+        postInvalidate()
+    }
+
+    /** Forced blink for the lab; natural blinks run on their own clock. */
+    fun blink() {
+        blinkAt = System.currentTimeMillis()
+        postInvalidate()
+    }
+
+    /**
+     * Glance at the card stage: a ~700 ms lean toward center screen.
+     * Fired whenever a card mounts — she looks at what she just put up.
+     */
+    fun glance() {
+        glanceAt = System.currentTimeMillis()
+        postInvalidate()
+    }
+
+    /**
+     * Wake beat: a ~600 ms lean-in overshoot on top of the sustained
+     * listening lean. She perks up at her name, then settles into
+     * listening. Fired once per entry into LISTENING.
+     */
+    fun wake() {
+        wakeAt = System.currentTimeMillis()
+        postInvalidate()
+    }
+
+    /**
+     * Settle beat: a ~700 ms soft shrink-and-dim, the inverse of
+     * celebrate. Fired when the user declines something she asked —
+     * "okay, I won't" lands instead of cheering.
+     */
+    fun settle() {
+        settleAt = System.currentTimeMillis()
+        postInvalidate()
+    }
+
+    /**
+     * Puzzled beat: a ~900 ms uneven double-swell with a slight
+     * side-to-side wobble — a head tilt-tilt. Fired once per entry
+     * into ERROR, before she rests withdrawn.
+     */
+    fun puzzled() {
+        puzzledAt = System.currentTimeMillis()
         postInvalidate()
     }
 
@@ -122,6 +172,7 @@ class EmberOrbView @JvmOverloads constructor(
         val breath = sin(phase)
 
         var scale = 1f + 0.02f * breath
+        var shiftX = 0f
         var glow = 0.45f
         var coreColor = core
         var midColor = mid
@@ -133,11 +184,20 @@ class EmberOrbView @JvmOverloads constructor(
             }
             Mode.THINKING -> {
                 scale += 0.01f * sin(phase * 0.5f) // slow pulse
+                // Searching sway: she turns it over, ~6 s side to side.
+                // Small at six feet — restlessness, not pacing.
+                shiftX += width * 0.015f * sin(t * (Math.PI * 2 / 6.1f).toFloat())
             }
             Mode.SPEAKING -> {
                 // SIMULATED cadence until TTS level exists; mic must not
-                // drive her voice visuals.
-                val swell = 0.5f + 0.5f * sin(t * (Math.PI * 2 / 1.2f).toFloat())
+                // drive her voice visuals. Phrase-shaped, not metronomic:
+                // a 1.2 s syllable swell under a ~5 s phrase envelope, so
+                // she speaks in bursts with breaths between. The TTS level
+                // replaces this whole block when it lands.
+                val syllable = 0.5f + 0.5f * sin(t * (Math.PI * 2 / 1.2f).toFloat())
+                val phrase = 0.5f + 0.5f * sin(t * (Math.PI * 2 / 5.1f).toFloat() + 1.3f)
+                val envelope = phrase * phrase * (3f - 2f * phrase) // smoothstep: dwell low
+                val swell = syllable * (0.25f + 0.75f * envelope)
                 glow += 0.35f * swell
                 scale += 0.03f * swell
             }
@@ -162,6 +222,61 @@ class EmberOrbView @JvmOverloads constructor(
             scale += 0.06f * pop
             glow += 0.2f * pop
         }
+        // Blink: a ~180 ms brightness dip. She blinks at rest, while
+        // thinking, and while speaking — never mid-listen (attending),
+        // muted (still), or withdrawn (asleep, dim already). Alpha-only
+        // at blit: the baked gradient is untouched, so a blink costs no
+        // rebake.
+        var blinkDip = 0f
+        if (mode == Mode.IDLE || mode == Mode.THINKING || mode == Mode.SPEAKING) {
+            val cycle = t % BLINK_PERIOD_S
+            if (cycle < BLINK_LEN_S) {
+                blinkDip = maxOf(blinkDip, sin((cycle / BLINK_LEN_S * Math.PI).toFloat()))
+            }
+            val forced = (now - blinkAt) / 1000f
+            if (forced in 0f..BLINK_LEN_S) {
+                blinkDip = maxOf(blinkDip, sin((forced / BLINK_LEN_S * Math.PI).toFloat()))
+            }
+        }
+        // Glance: lean toward the card stage (right of the rail) with a
+        // small brightening, then settle back. Skipped withdrawn — asleep
+        // or blocked, she is not following cards.
+        val sinceGlance = (now - glanceAt) / 700f
+        if (sinceGlance in 0f..1f && mode != Mode.WITHDRAWN) {
+            val lean = sin(sinceGlance * Math.PI.toFloat())
+            shiftX = width * 0.055f * lean
+            glow += 0.12f * lean
+        }
+        // Wake beat: meaningful only while listening; a stale wakeAt
+        // from an earlier listen must not pop other modes.
+        val sinceWake = (now - wakeAt) / 600f
+        if (sinceWake in 0f..1f && mode == Mode.LISTENING) {
+            val perk = sin(sinceWake * Math.PI.toFloat())
+            scale += 0.08f * perk
+            glow += 0.15f * perk
+        }
+        var settleDip = 0f
+        val sinceSettle = (now - settleAt) / 700f
+        if (sinceSettle in 0f..1f) {
+            settleDip = sin(sinceSettle * Math.PI.toFloat())
+            scale -= 0.08f * settleDip
+        }
+        // Puzzled: two swells, the second smaller — tilt, then tilt
+        // again quizzically — plus a slight lateral wobble. Uneven on
+        // purpose: symmetry would read as a chime, not a question.
+        val sincePuzzled = (now - puzzledAt) / 900f
+        if (sincePuzzled in 0f..1f) {
+            val first = sin((sincePuzzled / 0.55f).coerceIn(0f, 1f) * Math.PI.toFloat())
+            val second = if (sincePuzzled > 0.45f) {
+                sin(((sincePuzzled - 0.45f) / 0.55f) * Math.PI.toFloat()) * 0.6f
+            } else {
+                0f
+            }
+            val tilt = maxOf(first, second)
+            scale += 0.05f * tilt
+            glow += 0.15f * tilt
+            shiftX += width * 0.02f * sin(sincePuzzled * Math.PI.toFloat() * 2f)
+        }
         if (apron && mode != Mode.MUTED && mode != Mode.WITHDRAWN) {
             coreColor = 0xFFFF7A2E.toInt()
             midColor = 0xFFC23E12.toInt()
@@ -173,14 +288,11 @@ class EmberOrbView @JvmOverloads constructor(
         val dw = bmp.width * drawScale
         val dh = bmp.height * drawScale
         dst.set(
-            (width - dw) / 2f, (height - dh) / 2f,
-            (width + dw) / 2f, (height + dh) / 2f,
+            (width - dw) / 2f + shiftX, (height - dh) / 2f,
+            (width + dw) / 2f + shiftX, (height + dh) / 2f,
         )
-        blitPaint.alpha = if (mode == Mode.THINKING) {
-            (225 + 30 * breath).toInt()
-        } else {
-            baseAlpha
-        }
+        val alpha = if (mode == Mode.THINKING) 225 + 30 * breath else baseAlpha.toFloat()
+        blitPaint.alpha = (alpha * (1f - 0.45f * blinkDip) * (1f - 0.3f * settleDip)).toInt().coerceIn(0, 255)
         canvas.drawBitmap(bmp, null, dst, blitPaint)
 
         val sinceTumble = (now - tumbleAt) / 800f
@@ -199,9 +311,15 @@ class EmberOrbView @JvmOverloads constructor(
             )
         }
 
-        val beatActive = sincePop in 0f..1f || sinceReact in 0f..1f || sinceTumble in 0f..1f
+        val beatActive = sincePop in 0f..1f || sinceReact in 0f..1f || sinceTumble in 0f..1f ||
+            sinceGlance in 0f..1f || sinceSettle in 0f..1f || sincePuzzled in 0f..1f
         if (mode != Mode.MUTED || beatActive) {
             postInvalidateDelayed(33) // 30 fps; breathing needs no more
         }
+    }
+
+    companion object {
+        private const val BLINK_PERIOD_S = 4.6f
+        private const val BLINK_LEN_S = 0.18f
     }
 }

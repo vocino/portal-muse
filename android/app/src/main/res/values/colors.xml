@@ -8,4 +8,6 @@
     <color name="ember_glow">#FF9A3C</color>
     <color name="recording_yellow">#FFD21F</color>
     <color name="muted_red">#DE7B7B</color>
+    <color name="ok_green">#7BD88A</color>
+    <color name="warn_amber">#E8B34B</color>
 </resources>

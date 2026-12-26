@@ -100,6 +100,15 @@
                 android:padding="48dp">
 
                 <TextView
+                    android:id="@+id/stepDots"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textColor="@color/secondary"
+                    android:textSize="22sp"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/stageTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -128,6 +137,33 @@
                     android:lineSpacingMultiplier="1.25"
                     android:textColor="@color/secondary"
                     android:textSize="30sp" />
+
+                <EditText
+                    android:id="@+id/setupInput"
+                    android:layout_width="480dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/row_background"
+                    android:hint="mgst_…"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:padding="24dp"
+                    android:singleLine="true"
+                    android:textColor="@color/cream"
+                    android:textColorHint="@color/secondary"
+                    android:textSize="26sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/setupVerdict"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/secondary"
+                    android:textSize="26sp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/stageSteps"
@@ -241,6 +277,16 @@
                 android:singleLine="true"
                 android:textColor="@color/secondary"
                 android:textSize="24sp" />
+
+            <TextView
+                android:id="@+id/connectionLine"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:text="● Starting…"
+                android:textColor="@color/secondary"
+                android:textSize="22sp" />
 
             <TextView
                 android:id="@+id/timerPill"
