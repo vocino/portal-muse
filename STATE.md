@@ -1,7 +1,7 @@
-# Portal Ember — Zetatech notes (fresh start, Dec 25 2026)
+# Portal Ember — build notes (fresh start, Dec 25 2026)
 
 Goal: pair a first-gen Portal (Ember app) to Muse via a XIAO ESP32-C5 BLE
-bridge, rehearsed to the Lucy account first. PC repo intentionally NOT
+bridge, rehearsed to a test account first. PC repo intentionally NOT
 imported; rebuilding from the stock Gadget SDK on this machine.
 
 ## Hardware inventory (verified Dec 25)
@@ -21,7 +21,7 @@ imported; rebuilding from the stock Gadget SDK on this machine.
 - Dual-connectivity solved via network adb: one minute of Portal-on-USB for
   `adb tcpip 5555`, then Portal lives on power + `adb connect` over LAN while
   the C5 keeps the good USB path. tcpip lasts until a Portal reboot; if ADB
-  drops after one, repeat the dance. (Zetatech reaches the Portal over wired
+  drops after one, repeat the dance. (This machine reaches the Portal over wired
   Ethernet; its Wi-Fi interface is up but passes no traffic to it.)
 - Second XIAO ESP32-C5 (control): not yet plugged in.
 
@@ -146,8 +146,7 @@ App list: the gadget vanished from the Muse app after "connected" and a
 re-tap says "couldn't connect". Both explained, neither is breakage. The
 bridge reboots after delivery, the BLE link drops, the app entry goes
 with it; the re-tap correctly fails at "portal not found on LAN" because
-the one-time receiver already died on success. UX wart for the Rachel
-phase (candidate fix: bridge stays BLE-connected as a quiet companion
+the one-time receiver already died on success. UX wart for the family handoff (candidate fix: bridge stays BLE-connected as a quiet companion
 after delivery). Fake rig killed.
 
 Voice blocker: dev panel opened (5 taps on the clock), TAP-TO-TALK TEST
@@ -169,7 +168,7 @@ User call: park the C5 bridge (official HomeLink device may replace it
 later). Portal stays paired and untouched; dev panel toggled off; Tree
 clean. C5 safe to unplug or leave (harmless either way, Portal needs
 nothing from it now). UI refinement needs the Ember app SOURCE on
-Zetatech (only the APK + decompilation live here). First change once
+this machine (only the APK + decompilation live here). First change once
 source lands: the colon-gate fix, then interface passes.
 
 ## Direct USB adb (Dec 25, evening)
@@ -184,4 +183,4 @@ ttyUSB*), consistent with the parked bridge.
 2. Flash stock control onto second C5, pair-tap in Muse app (control).
 3. Fresh bridge firmware: stock + fixed BLE name + Portal POST + RAM-only
    token handling. No Bluedroid, no adv truncation.
-4. Full chain, breakage suite, Lucy rehearsal with voice + captions + wake.
+4. Full chain, breakage suite, test-account rehearsal with voice + captions + wake.

@@ -7,7 +7,8 @@ screenshotted there, and eyeballed. No mockups, no emulator.
 App: fresh `~/Code/ember-app` (`com.vocino.embercharm`), side by side
 with the untouched old kiosk. Framework views, no AndroidX, minSdk 28.
 
-## The set (all under `ember-app/evidence/`)
+## The set (all under `android/evidence/`, local-only; the curated
+public subset is `docs/screens/`)
 
 Ambient: `fresh-ambient-2.png` (day), `state-night-1.png` (~15% dim).
 States: `state-listening-4.png` (live mic, dimmed stage),

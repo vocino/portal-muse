@@ -6,7 +6,8 @@ screen: would this feel at home next to a Charm.
 
 Method: build it, screenshot it on the actual Portal (screenrecord +
 framestats for motion), prove it. No vague delight. No claim the
-device has not earned.
+device has not earned. Full evidence/ dirs are local-only (gitignored);
+docs/screens/ holds the curated public subset.
 
 Reference: 1280x800. Zones: left avatar rail ~360px, center card
 stage ~600px, right ambient/task rail ~320px (collapses in
@@ -30,68 +31,68 @@ FIRST, or "still green" is hollow.
 
 - [x] S01 Ambient day: true/warm black, Ember ~55% rail, clock ~96px,
       one suggestion max, timer/task pills.
-      DONE: `ember-app/evidence/fresh-ambient-2.png`.
+      DONE: `android/evidence/fresh-ambient-2.png`.
 - [x] S02 Ambient night: ~15% dim, clock readable, sleep feel.
-      DONE: `ember-app/evidence/state-night-1.png`.
+      DONE: `android/evidence/state-night-1.png`.
 - [x] S03 Listening: lean-in, LISTENING pill, live level, partial
       transcript, stage dims.
-      DONE: `ember-app/evidence/state-listening-4.png`. Mic live (room rms
+      DONE: `android/evidence/state-listening-4.png`. Mic live (room rms
       2.1-2.3); bar fill via labeled demo level on the same render path.
 - [x] S04 Thinking: working pose, WORKING pill, thinking line,
       progress steps, interruptible.
-      DONE: `ember-app/evidence/state-thinking-3.png`.
+      DONE: `android/evidence/state-thinking-3.png`.
 - [x] S05 Speaking: voice-tracked glow, captions on ~28px max 2 lines,
       card already present.
-      DONE: `ember-app/evidence/state-speaking-3.png`. Glow cadence
+      DONE: `android/evidence/state-speaking-3.png`. Glow cadence
       simulated until TTS level exists.
 - [x] S06 Done beat: result card + done stamp, 60 s return (recipe and
       timer cards persist).
-      DONE: `ember-app/evidence/state-done-3.png`. 60 s return
+      DONE: `android/evidence/state-done-3.png`. 60 s return
       implemented + log-verified.
 - [x] S07 Timer running: hero digits, label, pause/cancel pills.
-      DONE: `ember-app/evidence/card-timer-running.png` (live 7:50,
+      DONE: `android/evidence/card-timer-running.png` (live 7:50,
       rail mirror) + `-paused.png` (Resume, frozen digits). Pause,
       resume, cancel all tap-proven, log-verified.
 - [x] S08 Timer expired: audible + unmissable visual.
-      DONE: `ember-app/evidence/card-timer-expired.png` (0:00,
+      DONE: `android/evidence/card-timer-expired.png` (0:00,
       DONE label, Dismiss, rail 'Timer done'). Beep fired, log-verified,
       no failure. Dismiss tap-proven.
 - [x] S09 Recipe: hero title, takeaway, ingredient table (tabular,
       72px check rows), current step 36px + next preview, inline timer.
-      DONE: `ember-app/evidence/card-recipe-1.png`, `-checked.png`
+      DONE: `android/evidence/card-recipe-1.png`, `-checked.png`
       (strikethrough + check, tap-proven), `-timer.png` (inline chip
       jumps to a live timer card), `-utf8.png` (1/2 and degrees-F
       render exactly).
 - [x] S10 List / facts / score: hero + 3-5 key-values, source line.
-      DONE: `ember-app/evidence/card-facts-1.png` (3 KV rows + source)
+      DONE: `android/evidence/card-facts-1.png` (3 KV rows + source)
       and `card-score-1.png` (quarter table, computed totals).
 - [x] S11 Mic muted: soft red, plain words, stove-legible.
-      DONE: `ember-app/evidence/state-muted-1.png` (dark-red orb, red pill).
+      DONE: `android/evidence/state-muted-1.png` (dark-red orb, red pill).
 - [x] S12 Recording: full-width yellow #FFD21F banner (>= 96px), LIVE +
       counting timer + Pause, chime, mute/camera mirrored. Yellow
       reserved for recording only.
-      DONE: `ember-app/evidence/state-recording-2.png` (LIVE + counting
+      DONE: `android/evidence/state-recording-2.png` (LIVE + counting
       timer + Pause, MIC + CAMERA, rail pills) + `-paused.png` (Pause
       toggles live, log-verified). Chimes still sound-design debt.
 - [x] S13 Wi-Fi lost: queued pill, plain copy, recovery path.
-      DONE: `ember-app/evidence/state-offline-1.png` (OFFLINE pill,
+      DONE: `android/evidence/state-offline-1.png` (OFFLINE pill,
       2 waiting, live Try again).
 - [x] S14 Updating: progress bar, Ember present, honest estimate.
-      DONE: `ember-app/evidence/state-updating-1.png` (35% bar).
+      DONE: `android/evidence/state-updating-1.png` (35% bar).
 - [x] S15 Error/blocked: puzzled pose, plain-language card, ONE
       primary recovery action. Never a dead end.
-      DONE: `ember-app/evidence/state-error-1.png` + recovery tap
+      DONE: `android/evidence/state-error-1.png` + recovery tap
       proven live (`state-recovery-tapped.png`, log-verified).
 
 ## Cards beyond the S-list (goal CARDS section)
 
 - [x] Approval: ask + What-you-are-allowing box + Allow / Always /
       Do-not, all live into DONE resolutions.
-      DONE: `ember-app/evidence/card-approval-1.png` +
+      DONE: `android/evidence/card-approval-1.png` +
       `card-approval-allowed.png`, log-verified.
 - [x] Task cards: rail title + status, tap to detail, Mark done
       removes + DONE.
-      DONE: `ember-app/evidence/card-tasks-ambient.png`,
+      DONE: `android/evidence/card-tasks-ambient.png`,
       `card-task-detail.png`, `card-task-done.png`, log-verified.
 
 ## Motion (measured on this hardware, smooth or bug)
@@ -114,33 +115,33 @@ FIRST, or "still green" is hollow.
 - [x] M6 Refinements mutate cards in place: `card-refine-diff.png`
       shows ONLY swapped glyphs differ (0.6%, step-text zone).
 
-## Pairing walkthrough (rehearsed on Lucy first)
+## Pairing walkthrough (rehearsed on a test account first)
 
 - [x] P1 Wake: Ember waves, "Ready when you are," LARGE pairing code,
       "Open the Muse app, tap Add Device, choose Portal Ember."
-      DONE: `ember-app/evidence/pair-wake-1.png` (grouped 96sp code,
+      DONE: `android/evidence/pair-wake-1.png` (grouped 96sp code,
       wave placeholder logged).
 - [x] P2 Account preview (Ember by name + face) before approval.
-      DONE: `ember-app/evidence/pair-account-1.png` (Pairing-as
+      DONE: `android/evidence/pair-account-1.png` (Pairing-as
       headline + Yes/Not-me, both chained).
 - [x] P3 Bluetooth code match on both screens, big Confirm.
-      DONE: `ember-app/evidence/pair-confirm-1.png`; Confirm tap
+      DONE: `android/evidence/pair-confirm-1.png`; Confirm tap
       advances to wifi (`pair-chain-wifi.png`, log-verified).
 - [x] P4 Wi-Fi via phone only; update progress honest + resumable.
-      DONE: `ember-app/evidence/pair-wifi-1.png` (estimate +
+      DONE: `android/evidence/pair-wifi-1.png` (estimate +
       resumable note + 40% bar).
 - [x] P5 Privacy demo: mic-mute flip + yellow banner shown once.
-      DONE: `ember-app/evidence/pair-privacy-1.png` +
+      DONE: `android/evidence/pair-privacy-1.png` +
       `pair-banner-flash.png` (real banner, 3 s, auto-hides).
 - [x] P6 "Connected to Ember": avatar + voice arrive, name headline.
-      DONE: `ember-app/evidence/pair-connected-1.png`, reached by
+      DONE: `android/evidence/pair-connected-1.png`, reached by
       tapping Got it (log-verified chain).
 - [x] P7 60-second tour: Hey Ember, tap mute, swipe history, timers.
-      DONE: `ember-app/evidence/pair-tour-1.png` + `-4.png`; Next
+      DONE: `android/evidence/pair-tour-1.png` + `-4.png`; Next
       walked 1-4 + Finish to DONE (all log-verified).
 - [x] P8 First conversation: greeting + 3 starter cards (dinner,
       briefing, timer).
-      DONE: `ember-app/evidence/pair-starters-1.png`; dinner tap
+      DONE: `android/evidence/pair-starters-1.png`; dinner tap
       starts the flow (log-verified).
 - [x] P9 Every failure named with on-screen recovery. No dead ends.
       DONE: `pair-fail-pairing/find/wifi/account.png` (each: plain
