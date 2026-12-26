@@ -62,7 +62,9 @@ FIRST, or "still green" is hollow.
       (strikethrough + check, tap-proven), `-timer.png` (inline chip
       jumps to a live timer card), `-utf8.png` (1/2 and degrees-F
       render exactly).
-- [ ] S10 List / facts / score: hero + 3-5 key-values, source line.
+- [x] S10 List / facts / score: hero + 3-5 key-values, source line.
+      DONE: `ember-app/evidence/card-facts-1.png` (3 KV rows + source)
+      and `card-score-1.png` (quarter table, computed totals).
 - [x] S11 Mic muted: soft red, plain words, stove-legible.
       DONE: `ember-app/evidence/state-muted-1.png` (dark-red orb, red pill).
 - [x] S12 Recording: full-width yellow #FFD21F banner (>= 96px), LIVE +
@@ -80,6 +82,17 @@ FIRST, or "still green" is hollow.
       primary recovery action. Never a dead end.
       DONE: `ember-app/evidence/state-error-1.png` + recovery tap
       proven live (`state-recovery-tapped.png`, log-verified).
+
+## Cards beyond the S-list (goal CARDS section)
+
+- [x] Approval: ask + What-you-are-allowing box + Allow / Always /
+      Do-not, all live into DONE resolutions.
+      DONE: `ember-app/evidence/card-approval-1.png` +
+      `card-approval-allowed.png`, log-verified.
+- [x] Task cards: rail title + status, tap to detail, Mark done
+      removes + DONE.
+      DONE: `ember-app/evidence/card-tasks-ambient.png`,
+      `card-task-detail.png`, `card-task-done.png`, log-verified.
 
 ## Motion (measured on this hardware, smooth or bug)
 
