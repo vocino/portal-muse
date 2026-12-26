@@ -225,9 +225,36 @@ frames, ended `idle_timeout` on non-speech input, end-call acked,
 exit 0. No rejection. Speech round trip still owed (needs the Portal
 mic, the real path).
 
+## USB audio path PROVEN (Dec 25, echo)
+
+Daemon `lucy-voice/lucyd.py` + `protocol.py` (12/12 unit tests green)
+talk to the Portal app's `LucyLink.kt` over `adb reverse` TCP 18700:
+framed mic PCM up, speaker PCM down, H.264 down, JSON both ways, with
+a hello handshake (a dead reverse accepts-then-EOFs; audio starts on
+hello, backoff resets on hello). Echo round trip, 70 s continuous:
+3,383,040 bytes up = 3,383,040 down, 0 dropped, exactly 48 kB/s both
+ways; Portal speaker consumed 600k+ samples via HAL with one initial
+underrun then clean; 0 crashes.
+
+Hardware facts learned the hard way:
+- Portal mic is EXCLUSIVE and the parked kiosk holds it persistently.
+  Kiosk force-stop frees it cleanly (no wedge, no auto-restart in
+  105 s+); relaunch restores everything. Dev hold: kiosk stopped.
+- Kiosk watchdog retakes foreground: 15 s checks, 20 s grace fresh /
+  90 s once resumed, plus a BOOT_COMPLETED activity launch. `am
+  stopservice` refused; force-stop is the hold. Product answer owed
+  in move 5 (likely kiosk parked-disabled while Lucy reigns).
+- Preferred HOME set to EmberCharm (reversible one-liner back to the
+  kiosk): clean boot lands on Lucy; kiosk boot launch steals it ~30 s
+  later until parked.
+- 24 kHz AudioRecord initializes but never delivers on this HAL.
+  Link captures 16 kHz native and upsamples to the link's 24 kHz in
+  app (linear interp, SDK-precedented). Speaker at 24 kHz plays fine.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
+2. ~~USB transport + echo~~ GREEN (see above).
 2. USB transport + daemon: Portal PCM in, reply PCM out, H.264 out.
 3. Portal audio/video ends + captions/state/cards on the text link.
 4. Hey Lucy local wake with pre-roll, gated on kitchen metrics.
