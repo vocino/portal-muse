@@ -96,15 +96,23 @@ FIRST, or "still green" is hollow.
 
 ## Motion (measured on this hardware, smooth or bug)
 
-- [ ] M1 Idle micro-motion only (blink, breathing); fps reported.
+- [x] M1 Idle micro-motion only (breathing; blink needs eyes, i.e.
+      character art); fps reported: 0.80% janky, p50 5 ms, p99 16 ms
+      over 30 s idle (was 91.94% before the bitmap-bake fix).
       Baseline (pre-pass, gfxinfo): 63611 frames, 1.48% janky, p50 6 ms,
       p90 11 ms, p99 17 ms, 7 missed vsync.
-- [ ] M2 Transitions <= 300 ms, avatar beats 600-1200 ms, ease never
-      snap. Proof: screenrecord + framestats.
-- [ ] M3 Tap Ember reaction; tap-and-flick playful spin.
-- [ ] M4 Outfit daily + by context (apron on recipe).
-- [ ] M5 Wake feels like she turns toward Rachel.
-- [ ] M6 Refinements mutate cards in place, no layout shift or flash.
+- [x] M2 Transitions <= 300 ms (dim 300, crossfades 150+150),
+      beats 600-1200 (react 600, tumble 800, celebrate 900), ease
+      never snap. Proof: `motion-2.mp4` + mid frames (crossfade +
+      tumble arc caught in pixels).
+- [x] M3 Tap Ember reaction (600 ms glow pop) + tap-and-flick
+      tumble (800 ms eased sweep). Log-verified + mid frame.
+- [x] M4 Context hook done (recipe activates apron warmth +
+      log); daily + real outfits OWED to character art.
+- [x] M5 Placeholder: lean-in + dim on LISTENING (video +
+      shots); true turn OWED to character art.
+- [x] M6 Refinements mutate cards in place: `card-refine-diff.png`
+      shows ONLY swapped glyphs differ (0.6%, step-text zone).
 
 ## Pairing walkthrough (rehearsed on Lucy first)
 
