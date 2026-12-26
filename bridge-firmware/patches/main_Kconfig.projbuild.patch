@@ -1,0 +1,27 @@
+--- a/main/Kconfig.projbuild
++++ b/main/Kconfig.projbuild
+@@ -145,6 +145,24 @@
+             prefix: MuseGadget-Disp in the open-source build, HomeLink-Disp in
+             the internal one.
+ 
++    config HOMEHUB_BLE_NAME_FIXED
++        string "Fixed visible BLE name (overrides prefix/suffix/MAC)"
++        default ""
++        help
++            When non-empty, the device advertises exactly this name instead of
++            "<prefix><suffix>-XXXXXX". Bridge builds use it for a stable name.
++            Keep it at most 29 characters so it fits the BLE scan response.
++            The backend node_id ("homelink-XXXXXX") does not change.
++
++    config HOMEHUB_BRIDGE_MODE
++        bool "Portal bridge mode (deliver tokens to Portal, no VM session)"
++        default n
++        help
++            After Wi-Fi join and credential acceptance, resolve the Portal's
++            _emberprovision._tcp service and POST the device tokens to it
++            instead of opening a VM session. Tokens stay in RAM and are
++            zeroized after delivery; nothing is persisted.
++
+     config HOMEHUB_BUTTON_GPIO
+         int "Active-low setup/reset button GPIO"
+         range 0 28 if IDF_TARGET_ESP32C5

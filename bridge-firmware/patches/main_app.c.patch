@@ -1,0 +1,84 @@
+--- a/main/app.c
++++ b/main/app.c
+@@ -58,6 +58,9 @@
+ #include "button.h"
+ #include "tunnel_netif.h"
+ #include "net_discovery.h"
++#if CONFIG_HOMEHUB_BRIDGE_MODE
++#include "bridge_post.h"
++#endif
+ #include "ota.h"
+ #include "link_pairing.h"
+ #include "bug_report.h"
+@@ -1171,6 +1174,7 @@
+     ui_set_wifi(ssid);
+     ui_set_status("wifi_connected");
+     led_status_set_state(LED_STATE_WIFI_CONNECTED);
++#if !CONFIG_HOMEHUB_BRIDGE_MODE
+     remember_joined_wifi(ssid, password);
+     persist_connected_wifi_channel();
+     config_erase_key("vm_url");
+@@ -1189,21 +1193,42 @@
+     }
+     vm_api_set_base_url(api_url_v2);
+     noise_ctrl_set_host(noise_host);
++#endif /* !BRIDGE: bridge persists nothing, not even network/plugin URLs */
+ 
+     if (!require_provisioning_pairing_session(session_generation)) goto done;
+     setup_stage_set("auth");
++#if CONFIG_HOMEHUB_BRIDGE_MODE
++    /* Bridge validates only; tokens stay in the provision RAM buffers. */
++    if (!bridge_tokens_valid(access_token, refresh_token)) {
++        setup_fail_for_session("auth", "auth_failed", session_generation);
++        goto done;
++    }
++#else
+     if (!accept_pairing_credentials(access_token, refresh_token, username)) {
+         setup_fail_for_session("auth", "auth_failed", session_generation);
+         goto done;
+     }
++#endif
+ 
+     if (!require_provisioning_pairing_session(session_generation)) goto done;
++#if !CONFIG_HOMEHUB_BRIDGE_MODE
+     if (start_wifi_join_ota_if_requested(ota_url, ota_force, session_generation)) {
+         goto done;
+     }
++#else
++    (void)ota_url;
++    (void)ota_force;
++#endif
+ 
+     if (!require_provisioning_pairing_session(session_generation)) goto done;
+-#if !PAIR_THEN_RESTART
++#if CONFIG_HOMEHUB_BRIDGE_MODE
++    setup_stage_set("bridge");
++    if (!bridge_deliver_to_portal(access_token, refresh_token, username,
++                                  api_url, api_url_v2, noise_host)) {
++        setup_fail_for_session("bridge", "auth_failed", session_generation);
++        goto done;
++    }
++#elif !PAIR_THEN_RESTART
+     setup_stage_set("vm");
+     if (!connect_preferred_vm_with_gate_held(session_generation)) {
+         setup_fail_for_session("vm", "auth_failed", session_generation);
+@@ -1217,10 +1242,19 @@
+     if (!require_provisioning_pairing_session(session_generation)) goto done;
+     ui_set_status("auth_ok");
+     led_status_set_state(LED_STATE_AUTH_OK);
++#if CONFIG_HOMEHUB_BRIDGE_MODE
++    /* Bridge holds no pairing state: stop BLE without marking setup complete,
++     * so a reboot re-advertises for the next pairing. */
++    ESP_LOGI(TAG, "bridge delivery done; stopping BLE");
++    if (xTaskCreate(shutdown_ble_task, "ble_stop", 4096, NULL, 4, NULL) != pdPASS) {
++        ble_server_full_shutdown();
++    }
++#else
+     if (!complete_setup_and_stop_ble("provision", session_generation)) {
+         setup_fail_for_session("storage", "error_storage", session_generation);
+         goto done;
+     }
++#endif
+ #if PAIR_THEN_RESTART
+     ESP_LOGI(TAG, "paired; restarting to connect without BLE");
+     vTaskDelay(pdMS_TO_TICKS(2000));  // let auth_ok reach the phone

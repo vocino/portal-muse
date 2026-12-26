@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Assemble + build the Ember bridge firmware from the stock SDK tree.
+# Usage: bridge-firmware/assemble.sh [build|flash|monitor|flash-monitor] [PORT]
+# The work tree (bridge-gadget/, gitignored) is rebuilt from upstream + the
+# committed patchset whenever this runs, so edits always go in
+# bridge-firmware/{src,patches} and are applied here.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+UPSTREAM="$HOME/Code/muse-driver/gadget-upstream/esp32"
+WORK="$ROOT/bridge-gadget"
+
+ACTION="${1:-build}"
+PORT="${2:-}"
+
+echo ">> assembling $WORK from stock + patchset"
+rm -rf "$WORK"
+cp -a "$UPSTREAM" "$WORK"
+rm -rf "$WORK/.git" "$WORK/build" "$WORK/build-"*
+cp "$HERE"/src/bridge_* "$WORK/main/"
+cp "$HERE/sdkconfig.bridge" "$WORK/devices/sdkconfig.bridge"
+for p in "$HERE"/patches/*.patch; do
+  patch -s -p1 -d "$WORK" < "$p"
+done
+
+# shellcheck disable=SC1091
+. "$ROOT/toolchain/esp-idf-v6/export.sh" >/dev/null 2>&1
+
+PORT_ARGS=()
+if [ "$ACTION" != build ]; then
+  if [ -z "$PORT" ]; then
+    FOUND=($(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || true))
+    if [ "${#FOUND[@]}" -ne 1 ]; then
+      echo "error: pass the port; found ${#FOUND[@]} candidate(s): ${FOUND[*]:-none}" >&2
+      exit 1
+    fi
+    PORT="${FOUND[0]}"
+  fi
+  echo ">> bridge on $PORT"
+  PORT_ARGS=(-p "$PORT")
+fi
+
+case "$ACTION" in
+  build|flash|monitor|flash-monitor) ;;
+  *) echo "error: unknown action '$ACTION'" >&2; exit 2 ;;
+esac
+
+cd "$WORK"
+exec idf.py -B build-bridge \
+  -DIDF_TARGET=esp32c5 \
+  -DSDKCONFIG=build-bridge/sdkconfig \
+  -DSDKCONFIG_DEFAULTS='sdkconfig.defaults;devices/sdkconfig.bridge' \
+  ${PORT_ARGS[@]+"${PORT_ARGS[@]}"} "$ACTION"

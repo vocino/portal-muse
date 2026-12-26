@@ -1,0 +1,18 @@
+--- a/main/identity.c
++++ b/main/identity.c
+@@ -46,8 +46,13 @@
+     }
+     snprintf(s_node_id, sizeof(s_node_id),
+              NODE_ID_PREFIX "-%02x%02x%02x", mac[3], mac[4], mac[5]);
+-    snprintf(s_ble_name, sizeof(s_ble_name),
+-             BLE_NAME_PREFIX "-%02X%02X%02X", mac[3], mac[4], mac[5]);
++    if (CONFIG_HOMEHUB_BLE_NAME_FIXED[0]) {
++        snprintf(s_ble_name, sizeof(s_ble_name), "%s",
++                 CONFIG_HOMEHUB_BLE_NAME_FIXED);
++    } else {
++        snprintf(s_ble_name, sizeof(s_ble_name),
++                 BLE_NAME_PREFIX "-%02X%02X%02X", mac[3], mac[4], mac[5]);
++    }
+     snprintf(s_mac, sizeof(s_mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+     snprintf(s_device_id, sizeof(s_device_id), "hatch-link:%s", s_mac);

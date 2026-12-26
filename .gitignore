@@ -9,3 +9,4 @@ evidence/
 *.token
 sdk-token.*
 local-config/
+bridge-gadget/
