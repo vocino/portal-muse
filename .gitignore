@@ -19,3 +19,5 @@ local.properties
 .venv/
 __pycache__/
 *.pyc
+# Vosk wake-word model (68MB): download, do not commit.
+android/app/src/main/assets/vosk-model-small-en-us-0.15/

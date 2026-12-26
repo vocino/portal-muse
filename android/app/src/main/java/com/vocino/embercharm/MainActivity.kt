@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var speaker: Speaker? = null
     private var lucy: LucyLink? = null
     private var micFeed: MicFeed? = null
+    private var lucyWake: LucyWake? = null
     private var inCall = false
     private var lastCaption = ""
     private var lucyVideo: LucyVideo? = null
@@ -84,6 +85,7 @@ class MainActivity : Activity() {
         speaker = Speaker(this)
         startLucyLink()
         startMicFeed()
+        startLucyWake()
         wireVideoSurface()
         hideSystemBars()
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
@@ -270,6 +272,7 @@ class MainActivity : Activity() {
         val enteringMuted = next == VoiceState.MUTED && state != VoiceState.MUTED
         state = next
         Log.i(TAG, "state -> $next")
+        syncWake()
         // Voice carries the takeaway: anything said aloud stops the
         // moment she leaves SPEAKING — mute, error, and all.
         if (next != VoiceState.SPEAKING) speaker?.stop()
@@ -1281,6 +1284,7 @@ class MainActivity : Activity() {
         }
         if (intent.hasExtra("wake")) {
             settings.wakeEnabled = intent.getBooleanExtra("wake", false)
+            lucyWake?.enabled = settings.wakeEnabled
             Log.i(TAG, "wake -> ${settings.wakeEnabled}")
         }
         if (intent.hasExtra("setupFinish")) finishSetup()
@@ -1392,8 +1396,46 @@ class MainActivity : Activity() {
                 if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = shown
             }
         }
-        feed.onFrames = { shorts, n -> lucy?.feedPcm16k(shorts, n) }
+        feed.onFrames = { shorts, n ->
+            lucy?.feedPcm16k(shorts, n)
+            lucyWake?.feed(shorts, n)
+        }
         feed.start()
+    }
+
+    private fun startLucyWake() {
+        val wake = LucyWake(this)
+        lucyWake = wake
+        wake.enabled = settings.wakeEnabled
+        wake.onWake = {
+            ui.post { onHeyLucy() }
+        }
+        wake.start()
+        syncWake()
+    }
+
+    private var wakeWasSuppressed = true
+
+    private fun syncWake() {
+        val wake = lucyWake ?: return
+        val suppressed = inCall || state == VoiceState.SPEAKING
+        if (wakeWasSuppressed && !suppressed) wake.resetAfterSuppression()
+        wakeWasSuppressed = suppressed
+        wake.suppressed = suppressed
+    }
+
+    private fun onHeyLucy() {
+        if (inCall || state == VoiceState.SPEAKING) return
+        Log.i(TAG, "hey lucy: chime + listening (call start lands after FP looks sane)")
+        try {
+            val tone = android.media.ToneGenerator(
+                android.media.AudioManager.STREAM_MUSIC, 70)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 150)
+            ui.postDelayed({ tone.release() }, 400)
+        } catch (e: Exception) {
+            Log.w(TAG, "wake chime failed: ${e.javaClass.simpleName}")
+        }
+        setState(VoiceState.LISTENING, caption = "")
     }
 
     private fun wireVideoSurface() {

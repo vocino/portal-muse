@@ -403,6 +403,17 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
   was a sparse lab shot, not a bug — the recovery action is by
   design.
 
+## Wake word v1 (Dec 25, night) — armed, detection unproven
+
+- Vosk 0.3.75, small-en model (68 MB, git-ignored, fetch in
+  assets/README), grammar ["hey lucy","[unk]"], fed from MicFeed
+  at 16 kHz. No second recorder, nothing leaves the Portal.
+- Suppressed while speaking/in call; chime + LISTENING on wake;
+  call start waits on FP sanity. TTS self-test can't trigger it
+  (suppression by design) — needs V's voice for first proof.
+- Reference: Kei runs Meta's hey_muse.pte MixedNet; ours is Vosk
+  since the phrase is Hey Lucy, not Hey Muse.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).

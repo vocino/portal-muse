@@ -28,3 +28,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    // On-device "Hey Lucy" keyword spotter. Audio never leaves the Portal.
+    implementation("com.alphacephei:vosk-android:0.3.75")
+}
