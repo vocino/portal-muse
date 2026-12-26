@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/scoreTeam"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:singleLine="true"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/scoreQ1"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/scoreQ2"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/scoreQ3"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/scoreQ4"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/scoreTotal"
+        android:layout_width="72dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+</LinearLayout>

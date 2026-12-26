@@ -232,6 +232,13 @@
                 android:text="No timers"
                 android:textColor="@color/secondary"
                 android:textSize="22sp" />
+
+            <LinearLayout
+                android:id="@+id/taskList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical" />
         </LinearLayout>
     </LinearLayout>
 

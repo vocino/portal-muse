@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var timerLabel = ""
     private var timerPaused = false
     private var timerTick: Runnable? = null
+    private val tasks = mutableListOf<Pair<String, String>>()
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -140,8 +141,11 @@ class MainActivity : Activity() {
                 intent.getIntExtra("seconds", 60),
             )
             "recipe" -> showRecipeCard(intent)
+            "facts" -> showFactsCard(intent)
+            "approval" -> showApprovalCard(intent)
             "clear" -> clearCard()
         }
+        intent.getStringExtra("tasks")?.let { renderTasks(it) }
     }
 
     private fun setState(
@@ -457,6 +461,148 @@ class MainActivity : Activity() {
                 Log.i(TAG, "recipe inline timer tapped: $label")
                 showTimerCard(label, timerSec)
             }
+        }
+    }
+
+    private fun showFactsCard(intent: Intent) {
+        activeCard = "facts"
+        val card = mountCard(R.layout.card_facts)
+        card.findViewById<TextView>(R.id.factsHero).text =
+            intent.getStringExtra("title") ?: "Facts"
+        card.findViewById<TextView>(R.id.factsSource).text =
+            intent.getStringExtra("source") ?: ""
+        val rows = card.findViewById<LinearLayout>(R.id.factsRows)
+        val score = intent.getStringExtra("score") ?: ""
+        if (score.isNotEmpty()) {
+            addScoreHeader(rows)
+            var teams = 0
+            for (team in score.split(";")) {
+                val parts = team.split("|", limit = 2)
+                if (parts.size < 2) continue
+                val quarters = parts[1].split(",").map { it.trim() }
+                if (quarters.size != 4) continue
+                val row = LayoutInflater.from(this)
+                    .inflate(R.layout.score_row, rows, false)
+                row.findViewById<TextView>(R.id.scoreTeam).text = parts[0].trim()
+                row.findViewById<TextView>(R.id.scoreQ1).text = quarters[0]
+                row.findViewById<TextView>(R.id.scoreQ2).text = quarters[1]
+                row.findViewById<TextView>(R.id.scoreQ3).text = quarters[2]
+                row.findViewById<TextView>(R.id.scoreQ4).text = quarters[3]
+                val total = quarters.sumOf { it.toIntOrNull() ?: 0 }
+                row.findViewById<TextView>(R.id.scoreTotal).text = total.toString()
+                rows.addView(row)
+                teams++
+            }
+            Log.i(TAG, "score card: $teams teams")
+        } else {
+            var count = 0
+            for (item in (intent.getStringExtra("kv") ?: "").split(";")) {
+                val parts = item.split("|", limit = 2)
+                if (parts.size < 2) continue
+                val row = LayoutInflater.from(this)
+                    .inflate(R.layout.kv_row, rows, false)
+                row.findViewById<TextView>(R.id.kvLabel).text = parts[0].trim()
+                row.findViewById<TextView>(R.id.kvValue).text = parts[1].trim()
+                rows.addView(row)
+                count++
+            }
+            Log.i(TAG, "facts card: $count rows")
+        }
+    }
+
+    private fun addScoreHeader(rows: LinearLayout) {
+        val row = LayoutInflater.from(this)
+            .inflate(R.layout.score_row, rows, false)
+        row.findViewById<TextView>(R.id.scoreTeam).text = ""
+        row.findViewById<TextView>(R.id.scoreQ1).text = "Q1"
+        row.findViewById<TextView>(R.id.scoreQ2).text = "Q2"
+        row.findViewById<TextView>(R.id.scoreQ3).text = "Q3"
+        row.findViewById<TextView>(R.id.scoreQ4).text = "Q4"
+        row.findViewById<TextView>(R.id.scoreTotal).text = "T"
+        for (id in listOf(R.id.scoreQ1, R.id.scoreQ2, R.id.scoreQ3, R.id.scoreQ4, R.id.scoreTotal)) {
+            val cell = row.findViewById<TextView>(id)
+            cell.textSize = 20f
+            cell.setTextColor(0xFFC9BFAE.toInt())
+        }
+        rows.addView(row)
+    }
+
+    private fun showApprovalCard(intent: Intent) {
+        activeCard = "approval"
+        val card = mountCard(R.layout.card_approval)
+        val ask = intent.getStringExtra("title") ?: "Allow this?"
+        val scope = intent.getStringExtra("scope") ?: ""
+        val subject = intent.getStringExtra("subject") ?: "this"
+        card.findViewById<TextView>(R.id.approvalAsk).text = ask
+        card.findViewById<TextView>(R.id.approvalScope).text = scope
+        Log.i(TAG, "approval asked: $ask")
+        card.findViewById<Button>(R.id.approvalAllow).setOnClickListener {
+            Log.i(TAG, "approval: allow")
+            clearCard()
+            setState(VoiceState.DONE, title = "Allowed.", body = ask)
+        }
+        card.findViewById<Button>(R.id.approvalAlways).setOnClickListener {
+            Log.i(TAG, "approval: always for $subject")
+            clearCard()
+            setState(VoiceState.DONE, title = "Always allowed.", body = "For $subject.")
+        }
+        card.findViewById<Button>(R.id.approvalDont).setOnClickListener {
+            Log.i(TAG, "approval: declined")
+            clearCard()
+            setState(VoiceState.DONE, title = "Okay, I won't.", body = ask)
+        }
+    }
+
+    private fun renderTasks(raw: String) {
+        tasks.clear()
+        for (item in raw.split(";")) {
+            val parts = item.split("|", limit = 2)
+            if (parts.size < 2) continue
+            tasks.add(parts[0].trim() to parts[1].trim())
+        }
+        val list = findViewById<LinearLayout>(R.id.taskList)
+        list.removeAllViews()
+        for ((title, status) in tasks) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                minimumHeight = (72 * resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, 8, 0, 8)
+                isClickable = true
+                isFocusable = true
+            }
+            val titleView = TextView(this).apply {
+                text = title
+                setTextColor(0xFFFFF6E8.toInt())
+                textSize = 24f
+                maxLines = 1
+            }
+            val statusView = TextView(this).apply {
+                text = status
+                setTextColor(0xFFC9BFAE.toInt())
+                textSize = 20f
+                maxLines = 1
+            }
+            row.addView(titleView)
+            row.addView(statusView)
+            row.setOnClickListener { showTaskDetail(title, status) }
+            list.addView(row)
+        }
+        Log.i(TAG, "rail tasks: ${tasks.size}")
+    }
+
+    private fun showTaskDetail(title: String, status: String) {
+        activeCard = "task"
+        val card = mountCard(R.layout.card_task)
+        card.findViewById<TextView>(R.id.taskTitle).text = title
+        card.findViewById<TextView>(R.id.taskStatus).text = status
+        Log.i(TAG, "task opened: $title")
+        card.findViewById<Button>(R.id.taskDone).setOnClickListener {
+            tasks.removeAll { it.first == title }
+            Log.i(TAG, "task done: $title (${tasks.size} left)")
+            clearCard()
+            renderTasks(tasks.joinToString(";") { "${it.first}|${it.second}" })
+            setState(VoiceState.DONE, title = "Done.", body = title)
         }
     }
 
