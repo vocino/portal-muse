@@ -283,6 +283,31 @@ releases); failed codec instances must be released or they exhaust.
 Owed: captions on video calls (VideoCall has no transcript events;
 chat-subscribe path unverified), narrow device commands end to end.
 
+## Mic: one owner (Dec 25)
+
+Two AudioRecords in one process starve the newcomer on this Portal,
+even sequential ones across link sessions (a 138 s silent call traced
+to a second recorder). `MicFeed.kt` is now the only recorder: 16 kHz,
+process-lifetime, fanning out to the meter and the link sender (which
+upsamples to 24 kHz). Mute silences both taps at the source. Kei's
+bridge (evidence/external/portal-muse-bridge) confirms exclusivity
+with reference-counted handoff; ours never hands off. Echo
+re-verified through the feed (2 MB, 0 dropped, 0 crashes).
+
+## Community intel (Dec 25, Discord)
+
+- Kei: same-hardware Portal gadget (see above); Portal BLE stack
+  incomplete, pairing loops real — we bypass pairing via homelink.
+- Amy: 403s cured by fresh token + re-pair. WE NEVER RE-PAIR: on any
+  403/denied (incl. the `voice_gate_denied` Kei saw after working
+  calls), capture the exact error, wait out edge warmup (Kei: 2-7
+  min), report. No re-pair, no token rotation without V's word.
+- Our route (homelink + voice-call video to Portal) is untried
+  publicly; video-on-Linux was the flagged risk — RETIRED tonight
+  (374 frames, Lucy on screen).
+- Screen target: docs/portal-lucy-screen-mockup.webp — Lucy center,
+  status top-left, clock top-right, captions bottom-center bubble.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
