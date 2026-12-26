@@ -39,6 +39,9 @@ class LucyLink {
     /** Mic level 0..1 for the meter, on the mic thread. */
     var onLevel: ((Float) -> Unit)? = null
 
+    /** One Annex-B access unit per call, on the read thread. */
+    var onVideoUnit: ((ByteArray) -> Unit)? = null
+
     /** Muted: the mic keeps time with silence frames, never content. */
     @Volatile
     var muted = false
@@ -146,7 +149,7 @@ class LucyLink {
             input.readFully(payload)
             when (type) {
                 SPKR_DOWN -> speakerQueue.offer(payload)
-                VIDEO_DOWN -> onEvent?.invoke(mapOf("video_bytes" to payload.size))
+                VIDEO_DOWN -> onVideoUnit?.invoke(payload)
                 JSON_DOWN -> decodeJson(payload)?.let {
                     if (it["hello"] == "lucyd") {
                         Log.i(TAG, "lucy hello from daemon; starting audio")

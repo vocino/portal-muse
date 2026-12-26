@@ -70,6 +70,9 @@ class MainActivity : Activity() {
     private var linkMic = false
     private var inCall = false
     private var lastCaption = ""
+    private var lucyVideo: LucyVideo? = null
+    private var videoSurface: android.view.Surface? = null
+    private var videoWanted = false
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -84,6 +87,7 @@ class MainActivity : Activity() {
         settings = EmberSettings(this)
         speaker = Speaker(this)
         startLucyLink()
+        wireVideoSurface()
         hideSystemBars()
         wireOrbGestures()
         renderIdle()
@@ -154,6 +158,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopVideoDecoder()
+        videoWanted = false
         lucy?.stop()
         lucy = null
         speaker?.shutdown()
@@ -282,11 +288,15 @@ class MainActivity : Activity() {
         val dim = findViewById<View>(R.id.stageDim)
         val orb = findViewById<EmberOrbView>(R.id.orb)
 
-        swapText(pill, when (next) {
+        val pillText = when (next) {
             VoiceState.THINKING -> "WORKING"
             VoiceState.ERROR -> "BLOCKED"
             else -> next.name
-        })
+        }
+        swapText(pill, pillText)
+        if (findViewById<View>(R.id.videoOverlay).visibility == View.VISIBLE) {
+            findViewById<TextView>(R.id.videoPill).text = "VIDEO · $pillText"
+        }
         pill.setTextColor(
             if (next == VoiceState.MUTED) 0xFFDE7B7B.toInt() else 0xFFC9BFAE.toInt()
         )
@@ -984,7 +994,7 @@ class MainActivity : Activity() {
         return intent.hasExtra("state") || intent.hasExtra("card") || intent.hasExtra("tasks") ||
             intent.hasExtra("pair") || intent.hasExtra("sdkToken") || intent.hasExtra("name") ||
             intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag") ||
-            intent.hasExtra("lucyCall")
+            intent.hasExtra("lucyCall") || intent.hasExtra("videoSelfTest") || intent.hasExtra("videoOff")
     }
 
     private fun hideSetupViews() {
@@ -1203,6 +1213,32 @@ class MainActivity : Activity() {
                 else -> Log.w(TAG, "unknown lucyCall $it")
             }
         }
+        if (intent.hasExtra("videoSelfTest")) {
+            val seconds = intent.getIntExtra("videoSelfTest", 6).coerceIn(2, 30)
+            Log.i(TAG, "lab: video self-test ${seconds}s")
+            showVideoOverlay()
+            // The surface arrives asynchronously; wait for it off the UI thread.
+            Thread({
+                val deadline = System.currentTimeMillis() + 5000
+                while (videoSurface == null && System.currentTimeMillis() < deadline) {
+                    try {
+                        Thread.sleep(100)
+                    } catch (ie: InterruptedException) {
+                        return@Thread
+                    }
+                }
+                val surface = videoSurface
+                if (surface == null) {
+                    Log.w(TAG, "lab: video surface never arrived")
+                    return@Thread
+                }
+                stopVideoDecoder()
+                LucyVideoSelfTest.run(surface, seconds) { summary ->
+                    Log.i(TAG, "lab: self-test done: $summary")
+                }
+            }, "video-selftest-wait").start()
+        }
+        if (intent.hasExtra("videoOff")) hideVideoOverlay()
     }
 
     private fun renderConnection() {
@@ -1263,7 +1299,55 @@ class MainActivity : Activity() {
             }
         }
         link.onEvent = { event -> ui.post { onLucyEvent(event) } }
+        link.onVideoUnit = { unit -> lucyVideo?.feed(unit) }
         link.start()
+    }
+
+    private fun wireVideoSurface() {
+        val view = findViewById<android.view.SurfaceView>(R.id.videoSurface)
+        view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                videoSurface = holder.surface
+                if (videoWanted) startVideoDecoder()
+            }
+
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, w: Int, h: Int) = Unit
+
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                stopVideoDecoder()
+                videoSurface = null
+            }
+        })
+    }
+
+    private fun showVideoOverlay() {
+        videoWanted = true
+        findViewById<View>(R.id.videoOverlay).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.videoPill).visibility = View.VISIBLE
+        videoSurface?.let { startVideoDecoder() }
+        Log.i(TAG, "lucy video overlay shown")
+    }
+
+    private fun hideVideoOverlay() {
+        videoWanted = false
+        stopVideoDecoder()
+        findViewById<View>(R.id.videoOverlay).visibility = View.GONE
+        findViewById<TextView>(R.id.videoPill).visibility = View.GONE
+        findViewById<TextView>(R.id.videoCaption).visibility = View.GONE
+        Log.i(TAG, "lucy video overlay hidden")
+    }
+
+    private fun startVideoDecoder() {
+        val surface = videoSurface ?: return
+        if (lucyVideo != null) return
+        val decoder = LucyVideo()
+        lucyVideo = decoder
+        decoder.start(surface)
+    }
+
+    private fun stopVideoDecoder() {
+        lucyVideo?.stop()
+        lucyVideo = null
     }
 
     private fun onLucyEvent(event: Map<String, Any?>) {
@@ -1272,6 +1356,11 @@ class MainActivity : Activity() {
             val partial = findViewById<TextView>(R.id.partialCaption)
             if (state == VoiceState.SPEAKING || state == VoiceState.LISTENING) {
                 partial.text = lastCaption
+            }
+            if (findViewById<View>(R.id.videoOverlay).visibility == View.VISIBLE) {
+                val overlay = findViewById<TextView>(R.id.videoCaption)
+                overlay.visibility = View.VISIBLE
+                overlay.text = lastCaption
             }
             if (event["final"] == true) Log.i(TAG, "lucy caption final: ${lastCaption.take(80)}")
             return
@@ -1292,11 +1381,13 @@ class MainActivity : Activity() {
             event["call"] == "active" -> {
                 inCall = true
                 Log.i(TAG, "lucy call active (video=${event["video"]})")
+                if (event["video"] == true) showVideoOverlay()
                 setState(VoiceState.LISTENING, caption = "")
             }
             event["call"] == "ended" -> {
                 inCall = false
                 lucy?.flushSpeaker()
+                hideVideoOverlay()
                 Log.i(TAG, "lucy call ended: ${event["reason"]}")
                 setState(VoiceState.IDLE)
             }

@@ -491,6 +491,11 @@ class Daemon:
             if stats is not None:
                 log.info("call %d: mic %.1f s sent, %.1f%% muted by threshold",
                          call_id, stats.sent_seconds, stats.muted_fraction * 100)
+            if self.args.video:
+                log.info("call %d: video %d frames, size %s, stopped %s, "
+                         "portal dropped %d units",
+                         call_id, call.video_frames, call.video_size,
+                         call.video_stopped, link.video_dropped)
             log.info("call %d ended: %s", call_id, reason)
             link.send_json({"call": "ended", "reason": str(reason)[:200]})
 
