@@ -116,6 +116,11 @@ live provision -> Portal POST rehearsal.
 - Test builds now self-run at every boot (no BOOT hold) after round 2.
 - Portal dozes normally (screen OFF after 5 min idle, Ember keeps focus).
   Rehearsal must show the app waking the screen on connected/captions.
+- Round 3 PASS: resolve ok + POST 200 + delivery ok against the fake.
+  Fake saw 3 synthetic POSTs with the full key set across rounds.
+- Real bridge flashed (fixed EMBR01 verified on boot banner, token baked,
+  NVS wiped clean of the control pairing). Fake stopped, live receiver
+  confirmed up. Staged for the live provision -> POST rehearsal.
 
 ## Next
 
