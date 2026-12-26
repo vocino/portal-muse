@@ -364,11 +364,13 @@
         android:background="#D90A0908"
         android:visibility="gone" />
 
-    <!-- Recording banner: full width, yellow reserved for recording only. -->
+    <!-- Recording banner: avatar rail + stage only, so the clock rail
+         stays visible. Yellow reserved for recording only. -->
     <LinearLayout
         android:id="@+id/recordingBanner"
-        android:layout_width="match_parent"
+        android:layout_width="960dp"
         android:layout_height="120dp"
+        android:layout_gravity="top|start"
         android:background="@color/recording_yellow"
         android:gravity="center_vertical"
         android:orientation="horizontal"

@@ -391,6 +391,18 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
   and items list proven via the executor path with screenshots.
 - 26/26 daemon tests green.
 
+## Timer + banner fixes (Dec 25, night) — GREEN
+
+- Timer engine used to die on any card switch or state change
+  (mountCard/clearCard stopped it, tick gave up off-card). Now it
+  survives: rail keeps counting, expiry beeps, cancel/dismiss still
+  stop it, a new timer replaces the old chain. Proven: 8 s Eggs
+  timer under a cover card, rail 0:03, expired with beep.
+- LIVE banner narrowed to the avatar rail + stage; clock stays
+  visible. Proven by screenshot. Offline "Try again" with no copy
+  was a sparse lab shot, not a bug — the recovery action is by
+  design.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).

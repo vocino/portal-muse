@@ -442,18 +442,26 @@ class MainActivity : Activity() {
     private fun stageCardHost(): FrameLayout = findViewById(R.id.cardStage)
 
     private fun clearCard() {
-        stopTimerEngine()
+        // A running timer outlives its card: it keeps counting in the
+        // rail. Only a dead one gets its rail text cleaned up.
+        if (!timerLive()) {
+            stopTimerEngine()
+            setRailTimer(null)
+        }
         activeCard = null
         stageCardHost().removeAllViews()
         stageCardHost().visibility = View.GONE
         findViewById<View>(R.id.stage).visibility = View.VISIBLE
     }
 
+    private fun timerLive(): Boolean {
+        return timerTick != null && System.currentTimeMillis() < timerEndsAt
+    }
+
     private fun mountCard(layout: Int): View {
         findViewById<EmberOrbView>(R.id.orb)?.apron = false
         findViewById<EmberOrbView>(R.id.orb)?.glance()
         Log.i(TAG, "ember glances at the card")
-        stopTimerEngine()
         val host = stageCardHost()
         host.removeAllViews()
         val card = LayoutInflater.from(this).inflate(layout, host, false)
@@ -475,15 +483,20 @@ class MainActivity : Activity() {
         pause.setOnClickListener { toggleTimerPause() }
         cancel.setOnClickListener {
             Log.i(TAG, "timer cancelled: $label")
-            clearCard()
+            timerTick = null
+            stopTimerEngine()
             setRailTimer(null)
+            clearCard()
         }
+        timerTick?.let { ui.removeCallbacks(it) }
         timerEndsAt = System.currentTimeMillis() + seconds * 1000L
         timerPaused = false
         Log.i(TAG, "timer started: $label ${seconds}s")
         timerTick = object : Runnable {
             override fun run() {
-                if (activeCard != "timer" || timerPaused) return
+                if (timerPaused) return
+                // The card may be showing something else; the rail and
+                // the expiry beep don't care. Card views are null-safe.
                 val left = timerEndsAt - System.currentTimeMillis()
                 if (left <= 0) {
                     expireTimer()
@@ -521,6 +534,7 @@ class MainActivity : Activity() {
     }
 
     private fun expireTimer() {
+        timerTick = null
         Log.i(TAG, "timer expired: $timerLabel, beeping")
         findViewById<EmberOrbView>(R.id.orb)?.celebrate()
         Log.i(TAG, "ember celebrates the timer")
