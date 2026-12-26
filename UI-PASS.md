@@ -56,6 +56,8 @@ FIRST, or "still green" is hollow.
 ## Motion (measured on this hardware, smooth or bug)
 
 - [ ] M1 Idle micro-motion only (blink, breathing); fps reported.
+      Baseline (pre-pass, gfxinfo): 63611 frames, 1.48% janky, p50 6 ms,
+      p90 11 ms, p99 17 ms, 7 missed vsync.
 - [ ] M2 Transitions <= 300 ms, avatar beats 600-1200 ms, ease never
       snap. Proof: screenrecord + framestats.
 - [ ] M3 Tap Ember reaction; tap-and-flick playful spin.

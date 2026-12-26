@@ -172,6 +172,12 @@ nothing from it now). UI refinement needs the Ember app SOURCE on
 Zetatech (only the APK + decompilation live here). First change once
 source lands: the colon-gate fix, then interface passes.
 
+## Direct USB adb (Dec 25, evening)
+
+Portal now on direct USB adb (authorized) as well as network adb;
+USB is the fast path from here. C5 unplugged (no /dev/ttyACM* or
+ttyUSB*), consistent with the parked bridge.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
