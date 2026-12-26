@@ -14,6 +14,8 @@ import android.util.Log
 import android.view.View
 import android.graphics.Paint
 import android.media.AudioManager
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.media.ToneGenerator
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -61,9 +63,33 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         hideSystemBars()
+        wireOrbGestures()
         renderIdle()
         tickClock()
         handleStateIntent(intent)
+    }
+
+    private fun wireOrbGestures() {
+        val orb = findViewById<EmberOrbView>(R.id.orb)
+        val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean {
+                return true
+            }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                Log.i(TAG, "ember tapped")
+                orb.react()
+                return true
+            }
+            override fun onFling(
+                e1: MotionEvent?, e2: MotionEvent,
+                velocityX: Float, velocityY: Float,
+            ): Boolean {
+                Log.i(TAG, "ember tumbled")
+                orb.tumble()
+                return true
+            }
+        })
+        orb.setOnTouchListener { _, event -> taps.onTouchEvent(event) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -123,6 +149,7 @@ class MainActivity : Activity() {
         } else {
             null
         }
+        val keep = intent.getStringExtra("card") == "refine"
         setState(
             next,
             caption = intent.getStringExtra("caption"),
@@ -134,6 +161,7 @@ class MainActivity : Activity() {
             progress = if (intent.hasExtra("progress")) intent.getIntExtra("progress", 0) else null,
             camera = intent.getBooleanExtra("camera", false),
             hwmuted = intent.getBooleanExtra("hwmuted", false),
+            keepCard = keep,
         )
         when (intent.getStringExtra("card")) {
             "timer" -> showTimerCard(
@@ -143,6 +171,7 @@ class MainActivity : Activity() {
             "recipe" -> showRecipeCard(intent)
             "facts" -> showFactsCard(intent)
             "approval" -> showApprovalCard(intent)
+            "refine" -> refineCard(intent)
             "clear" -> clearCard()
         }
         intent.getStringExtra("tasks")?.let { renderTasks(it) }
@@ -172,11 +201,11 @@ class MainActivity : Activity() {
         val dim = findViewById<View>(R.id.stageDim)
         val orb = findViewById<EmberOrbView>(R.id.orb)
 
-        pill.text = when (next) {
+        swapText(pill, when (next) {
             VoiceState.THINKING -> "WORKING"
             VoiceState.ERROR -> "BLOCKED"
             else -> next.name
-        }
+        })
         pill.setTextColor(
             if (next == VoiceState.MUTED) 0xFFDE7B7B.toInt() else 0xFFC9BFAE.toInt()
         )
@@ -184,7 +213,7 @@ class MainActivity : Activity() {
             if (next == VoiceState.LISTENING || next == VoiceState.SPEAKING) View.VISIBLE else View.GONE
         levelBar.visibility =
             if (next == VoiceState.LISTENING || next == VoiceState.SPEAKING) View.VISIBLE else View.GONE
-        if (caption != null) partial.text = caption
+        if (caption != null) swapText(partial, caption)
 
         if (next == VoiceState.LISTENING) {
             dim.visibility = View.VISIBLE
@@ -309,6 +338,7 @@ class MainActivity : Activity() {
     }
 
     private fun mountCard(layout: Int): View {
+        findViewById<EmberOrbView>(R.id.orb)?.apron = false
         stopTimerEngine()
         val host = stageCardHost()
         host.removeAllViews()
@@ -411,6 +441,8 @@ class MainActivity : Activity() {
     private fun showRecipeCard(intent: Intent) {
         activeCard = "recipe"
         val card = mountCard(R.layout.card_recipe)
+        findViewById<EmberOrbView>(R.id.orb)?.apron = true
+        Log.i(TAG, "apron on (placeholder until outfit art)")
         card.findViewById<TextView>(R.id.recipeTitle).text =
             intent.getStringExtra("title") ?: "Recipe"
         card.findViewById<TextView>(R.id.recipeTakeaway).text =
@@ -461,6 +493,40 @@ class MainActivity : Activity() {
                 Log.i(TAG, "recipe inline timer tapped: $label")
                 showTimerCard(label, timerSec)
             }
+        }
+    }
+
+    private fun refineCard(intent: Intent) {
+        // In-place content swap: same views, no re-inflate, no scroll jump.
+        val host = stageCardHost()
+        when (activeCard) {
+            "recipe" -> {
+                intent.getStringExtra("step")?.let {
+                    host.findViewById<TextView>(R.id.recipeStep)?.text = it
+                }
+                intent.getStringExtra("next")?.let {
+                    host.findViewById<TextView>(R.id.recipeNext)?.text = "Next: $it"
+                }
+                intent.getStringExtra("steplabel")?.let {
+                    host.findViewById<TextView>(R.id.recipeStepLabel)?.text = it
+                }
+                Log.i(TAG, "refined in place: recipe")
+            }
+            "facts" -> {
+                intent.getStringExtra("title")?.let {
+                    host.findViewById<TextView>(R.id.factsHero)?.text = it
+                }
+                val values = intent.getStringExtra("kvvalues")?.split(";") ?: emptyList()
+                val rows = host.findViewById<LinearLayout>(R.id.factsRows)
+                if (rows != null) {
+                    for (i in values.indices) {
+                        val row = rows.getChildAt(i) as? ViewGroup ?: break
+                        row.findViewById<TextView>(R.id.kvValue)?.text = values[i].trim()
+                    }
+                }
+                Log.i(TAG, "refined in place: facts")
+            }
+            else -> Log.i(TAG, "refine ignored: no refinable card")
         }
     }
 
@@ -617,9 +683,18 @@ class MainActivity : Activity() {
         renderStage(greeting, "Say \u201CHey Ember\u201D to begin.", null, null)
     }
 
+    private fun swapText(view: TextView, text: String) {
+        if (view.text.toString() == text) return
+        view.animate().cancel()
+        view.animate().alpha(0f).setDuration(150).withEndAction {
+            view.text = text
+            view.animate().alpha(1f).setDuration(150).start()
+        }.start()
+    }
+
     private fun renderStage(title: String?, body: String?, steps: String?, stamp: String?) {
-        findViewById<TextView>(R.id.stageTitle).text = title ?: ""
-        findViewById<TextView>(R.id.stageBody).text = body ?: ""
+        swapText(findViewById(R.id.stageTitle), title ?: "")
+        swapText(findViewById(R.id.stageBody), body ?: "")
         val stepsView = findViewById<TextView>(R.id.stageSteps)
         stepsView.visibility = if (steps.isNullOrEmpty()) View.GONE else View.VISIBLE
         stepsView.text = steps ?: ""
