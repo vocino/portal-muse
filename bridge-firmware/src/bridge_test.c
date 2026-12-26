@@ -2,13 +2,13 @@
 
 #include "bridge_test.h"
 
-#include "driver/gpio.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 #include "bridge_mdns.h"
 #include "bridge_post.h"
+#include "identity.h"
 #include "wifi_mgr.h"
 
 static const char *TAG = "bridge.test";
@@ -17,17 +17,12 @@ void bridge_plumbing_boot_test(void) {
 #if !CONFIG_HOMEHUB_BRIDGE_PLUMBING_TEST
     return;
 #else
-    gpio_config_t cfg = {
-        .pin_bit_mask = 1ULL << CONFIG_HOMEHUB_BUTTON_GPIO,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    gpio_config(&cfg);
-    vTaskDelay(pdMS_TO_TICKS(100));
-    if (gpio_get_level(CONFIG_HOMEHUB_BUTTON_GPIO) != 0) return;  /* not held */
-    ESP_LOGI(TAG, "BOOT held: synthetic plumbing test");
+    /* Test builds always run the plumbing check at boot: no buttons needed. */
+    ESP_LOGI(TAG, "synthetic plumbing test");
+    /* The test runs before app_run(), so identity is not up yet. The mDNS
+     * ble-match and the POST body both need it: without this every Portal
+     * is rejected as "not mine" and resolve always fails. */
+    identity_init();
     wifi_mgr_init();
     bool pass = false;
     if (!CONFIG_HOMEHUB_TEST_WIFI_SSID[0]) {

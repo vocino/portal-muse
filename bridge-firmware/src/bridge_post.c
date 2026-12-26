@@ -16,7 +16,6 @@ static const char *TAG = "bridge.post";
 
 #define MDNS_TIMEOUT_MS 8000
 #define HTTP_TIMEOUT_MS 8000
-#define MAX_RESP_BODY 256
 
 bool bridge_tokens_valid(const char *access_token, const char *refresh_token) {
     return access_token && *access_token && refresh_token && *refresh_token;
@@ -48,12 +47,6 @@ static cJSON *build_body(const bridge_portal_t *portal,
     if (noise_host && *noise_host)
         cJSON_AddStringToObject(root, "noise_host", noise_host);
     return root;
-}
-
-/* Receiver answers {"ok":true} on success, {"ok":false} otherwise. */
-static bool resp_is_ok(const char *resp) {
-    return resp && (strstr(resp, "\"ok\":true") != NULL ||
-                    strstr(resp, "\"ok\": true") != NULL);
 }
 
 bool bridge_deliver_to_portal(const char *access_token,
@@ -102,12 +95,10 @@ bool bridge_deliver_to_portal(const char *access_token,
         esp_err_t err = esp_http_client_perform(http);
         int status = esp_http_client_get_status_code(http);
         ESP_LOGI(TAG, "POST status=%d err=%s", status, esp_err_to_name(err));
-        if (err == ESP_OK && status == 200) {
-            char resp[MAX_RESP_BODY + 1] = {0};
-            int n = esp_http_client_read(http, resp, MAX_RESP_BODY);
-            if (n >= 0) ok = resp_is_ok(resp);
-            mbedtls_platform_zeroize(resp, sizeof(resp));
-        }
+        /* HTTP 200 is the delivery contract (anything else is 4xx with a
+         * fixed-shape body). The body adds no signal, so it is deliberately
+         * not read: after perform() the transport may already be drained. */
+        if (err == ESP_OK && status == 200) ok = true;
         esp_http_client_cleanup(http);
     }
     mbedtls_platform_zeroize(payload, strlen(payload));

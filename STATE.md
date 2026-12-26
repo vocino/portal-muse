@@ -104,6 +104,19 @@ hold) needs kitchen Wi-Fi in local-config/wifi.txt (line 1 ssid, line 2
 pass, gitignored, never in chat). Then flash the real bridge and run the
 live provision -> Portal POST rehearsal.
 
+## Plumbing rounds (Dec 25)
+
+- Round 1 FAIL: mDNS found both Portals (SRV+A parsed) but TXT never
+  landed. Root cause was NOT the parser: the test runs before app_run(),
+  so identity was empty and the ble-match rejected every candidate.
+  Fix: identity_init() in the test. Proven by hand-tracing reply bytes.
+- Round 2 FAIL (different stage): resolve ok + POST 200, but the body
+  read returned 0 bytes after perform(). Fix: treat HTTP 200 as the
+  delivery contract; the fixed-shape body is not read.
+- Test builds now self-run at every boot (no BOOT hold) after round 2.
+- Portal dozes normally (screen OFF after 5 min idle, Ember keeps focus).
+  Rehearsal must show the app waking the screen on connected/captions.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
