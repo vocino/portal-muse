@@ -18,6 +18,11 @@ imported; rebuilding from the stock Gadget SDK on this machine.
   adv-truncation warning in this boot. Old firmware left untouched on it.
 - Portal USB went missing in the same swap (one bad cable/port path shared
   between the two devices). adb + Portal app last verified healthy before it.
+- Dual-connectivity solved via network adb: one minute of Portal-on-USB for
+  `adb tcpip 5555`, then Portal lives on power + `adb connect` over LAN while
+  the C5 keeps the good USB path. tcpip lasts until a Portal reboot; if ADB
+  drops after one, repeat the dance. (Zetatech reaches the Portal over wired
+  Ethernet; its Wi-Fi interface is up but passes no traffic to it.)
 - Second XIAO ESP32-C5 (control): not yet plugged in.
 
 ## Toolchain (this workspace)
