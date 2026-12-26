@@ -33,7 +33,7 @@ class MainActivity : Activity() {
 
     enum class VoiceState {
         IDLE, LISTENING, THINKING, SPEAKING, DONE,
-        ERROR, MUTED, RECORDING, NIGHT, UPDATING, OFFLINE
+        ERROR, MUTED, RECORDING, NIGHT, UPDATING, OFFLINE, PAIRING
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private var timerPaused = false
     private var timerTick: Runnable? = null
     private val tasks = mutableListOf<Pair<String, String>>()
+    private var pairCode = "482916"
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -175,6 +176,7 @@ class MainActivity : Activity() {
             "clear" -> clearCard()
         }
         intent.getStringExtra("tasks")?.let { renderTasks(it) }
+        intent.getStringExtra("pair")?.let { showPairStep(it, intent) }
     }
 
     private fun setState(
@@ -266,6 +268,7 @@ class MainActivity : Activity() {
             VoiceState.SPEAKING -> renderStage(title, body, null, null)
             VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.MUTED,
             VoiceState.UPDATING, VoiceState.NIGHT -> renderStage(title, body, steps, null)
+            VoiceState.PAIRING -> renderStage(title, body, steps, null)
             VoiceState.RECORDING -> renderStage(title, body, null, null)
             VoiceState.DONE -> {
                 orb.celebrate()
@@ -670,6 +673,181 @@ class MainActivity : Activity() {
             renderTasks(tasks.joinToString(";") { "${it.first}|${it.second}" })
             setState(VoiceState.DONE, title = "Done.", body = title)
         }
+    }
+
+    // ---------- pairing walkthrough (device-led, rehearsed on Lucy) ----------
+
+    private val tourSteps = listOf(
+        "Say Hey Ember." to "She turns toward you and listens.",
+        "Tap Ember to mute." to "One tap quiets her instantly.",
+        "Swipe down for history." to "Everything she said, kept.",
+        "Say Set a timer." to "Timers just work.",
+    )
+
+    private fun pairHero(text: String?) {
+        val hero = findViewById<TextView>(R.id.pairHero)
+        hero.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        hero.text = text ?: ""
+    }
+
+    private fun pairButtons(primary: String?, primaryTo: String?, secondary: String?, secondaryTo: String?) {
+        val recovery = findViewById<Button>(R.id.recoveryButton)
+        recovery.visibility = if (primary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        recovery.text = primary ?: ""
+        recovery.setOnClickListener {
+            Log.i(TAG, "pair: chose $primary")
+            showPairStep(primaryTo ?: "wake", Intent())
+        }
+        val second = findViewById<Button>(R.id.pairSecondary)
+        second.visibility = if (secondary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        second.text = secondary ?: ""
+        second.setOnClickListener {
+            Log.i(TAG, "pair: chose $secondary")
+            showPairStep(secondaryTo ?: "wake", Intent())
+        }
+    }
+
+    private fun groupedCode(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length == 6) digits.take(3) + " " + digits.drop(3) else raw
+    }
+
+    private fun showPairStep(step: String, intent: Intent) {
+        if (state != VoiceState.PAIRING) setState(VoiceState.PAIRING)
+        clearCard()
+        pairHero(null)
+        pairButtons(null, null, null, null)
+        findViewById<ProgressBar>(R.id.updateProgress).visibility = View.GONE
+        findViewById<TextView>(R.id.queuePill).visibility = View.GONE
+        Log.i(TAG, "pair step: $step")
+        when (step) {
+            "wake" -> {
+                findViewById<EmberOrbView>(R.id.orb)?.tumble()
+                Log.i(TAG, "ember waves (placeholder until wave art)")
+                renderStage(
+                    "Ready when you are.",
+                    "Open the Muse app, tap Add Device, choose Portal Ember.",
+                    null, null,
+                )
+                pairCode = intent.getStringExtra("code") ?: pairCode
+                pairHero(groupedCode(pairCode))
+            }
+            "account" -> {
+                val who = intent.getStringExtra("account") ?: "Lucy"
+                renderStage("Pairing as $who.", "Is this you? Ember will live in this account.", null, null)
+                pairButtons("Yes, it is me", "confirm", "Not me", "fail-account")
+            }
+            "confirm" -> {
+                renderStage("Match the code on your phone.", "Same code on both screens, then Confirm.", null, null)
+                pairCode = intent.getStringExtra("code") ?: pairCode
+                pairHero(groupedCode(pairCode))
+                pairButtons("Confirm", "wifi", "Codes differ", "fail-code")
+            }
+            "wifi" -> {
+                renderStage(
+                    "Joining Wi-Fi.",
+                    "About a minute. Put the phone down; this finishes itself and resumes if interrupted.",
+                    null, null,
+                )
+                findViewById<ProgressBar>(R.id.updateProgress).apply {
+                    visibility = View.VISIBLE
+                    progress = intent.getIntExtra("progress", 40)
+                }
+            }
+            "privacy" -> {
+                renderStage(
+                    "Your kitchen stays yours.",
+                    "Ember hears only after Hey Ember. Flip the mic switch anytime; yellow means recording.",
+                    null, null,
+                )
+                val preview = findViewById<Button>(R.id.recoveryButton)
+                preview.visibility = View.VISIBLE
+                preview.text = "Show me the banner"
+                preview.setOnClickListener {
+                    Log.i(TAG, "pair: banner preview")
+                    renderRecording(true, camera = false, hwmuted = false)
+                    ui.postDelayed({
+                        if (state == VoiceState.PAIRING) renderRecording(false, false, false)
+                    }, 3000)
+                }
+                val gotIt = findViewById<Button>(R.id.pairSecondary)
+                gotIt.visibility = View.VISIBLE
+                gotIt.text = "Got it"
+                gotIt.setOnClickListener {
+                    Log.i(TAG, "pair: chose Got it")
+                    showPairStep("connected", Intent())
+                }
+            }
+            "connected" -> {
+                findViewById<EmberOrbView>(R.id.orb)?.celebrate()
+                renderStage("Connected to Ember.", "Her voice is on its way. Say Hey Ember.", null, null)
+            }
+            "tour" -> showTourCard(intent.getIntExtra("tourstep", 0))
+            "starters" -> showStartersCard(intent)
+            "fail-pairing" -> pairFail(
+                "Pairing did not finish.",
+                "No harm done. Ember forgot the attempt.", "Try again", "wake",
+            )
+            "fail-find" -> pairFail(
+                "I can't find Portal Ember.",
+                "Keep the phone close and Bluetooth on.", "Look again", "wake",
+            )
+            "fail-wifi" -> pairFail(
+                "Wi-Fi did not connect.",
+                "Check the password on your phone.", "Retry Wi-Fi", "wifi",
+            )
+            "fail-account" -> pairFail(
+                "Wrong account.",
+                "This Portal wants a different home.", "Start over", "account",
+            )
+            "fail-code" -> pairFail(
+                "Codes do not match.",
+                "Start over and compare carefully.", "Start over", "confirm",
+            )
+            else -> Log.w(TAG, "unknown pair step $step")
+        }
+    }
+
+    private fun pairFail(title: String, body: String, action: String, to: String) {
+        renderStage(title, body, null, null)
+        pairButtons(action, to, null, null)
+    }
+
+    private fun showTourCard(index: Int) {
+        val i = index.coerceIn(0, tourSteps.size - 1)
+        activeCard = "tour"
+        val card = mountCard(R.layout.card_tour)
+        val (title, hint) = tourSteps[i]
+        card.findViewById<TextView>(R.id.tourCounter).text = "Step ${i + 1} of ${tourSteps.size}"
+        card.findViewById<TextView>(R.id.tourStep).text = "$title $hint"
+        Log.i(TAG, "tour step ${i + 1}: $title")
+        card.findViewById<Button>(R.id.tourNext).apply {
+            text = if (i == tourSteps.size - 1) "Finish" else "Next"
+            setOnClickListener {
+                if (i == tourSteps.size - 1) {
+                    Log.i(TAG, "tour finished")
+                    clearCard()
+                    setState(VoiceState.DONE, title = "Tour done.", body = "Sixty seconds, flat.")
+                } else {
+                    showTourCard(i + 1)
+                }
+            }
+        }
+    }
+
+    private fun showStartersCard(intent: Intent) {
+        activeCard = "starters"
+        val card = mountCard(R.layout.card_starters)
+        card.findViewById<TextView>(R.id.startersGreeting).text =
+            intent.getStringExtra("greeting") ?: "What sounds good?"
+        fun start(what: String) {
+            Log.i(TAG, "starter tapped: $what")
+            clearCard()
+            setState(VoiceState.THINKING, title = "Starting $what.", body = "")
+        }
+        card.findViewById<Button>(R.id.starterDinner).setOnClickListener { start("tonight's dinner") }
+        card.findViewById<Button>(R.id.starterBriefing).setOnClickListener { start("the morning briefing") }
+        card.findViewById<Button>(R.id.starterTimer).setOnClickListener { start("a timer") }
     }
 
     private fun renderIdle() {

@@ -109,6 +109,17 @@
                     android:textSize="36sp" />
 
                 <TextView
+                    android:id="@+id/pairHero"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="center"
+                    android:textColor="@color/cream"
+                    android:textSize="96sp"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/stageBody"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -174,6 +185,18 @@
                     android:textAllCaps="false"
                     android:textColor="#0A0908"
                     android:textSize="30sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/pairSecondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/pill_background"
+                    android:minWidth="240dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/cream"
+                    android:textSize="24sp"
                     android:visibility="gone" />
             </LinearLayout>
 
