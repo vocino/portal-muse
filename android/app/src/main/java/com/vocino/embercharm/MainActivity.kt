@@ -1370,6 +1370,7 @@ class MainActivity : Activity() {
                     if (up) "" else "usb link down",
                 )
                 renderConnection()
+                if (state == VoiceState.IDLE) renderIdle()
                 if (!up && inCall) {
                     inCall = false
                     setState(VoiceState.IDLE)
@@ -1659,8 +1660,11 @@ class MainActivity : Activity() {
     }
 
     private fun swapText(view: TextView, text: String) {
-        if (view.text.toString() == text) return
+        // Cancel first: a rapid A->B->A must not let B's pending fade
+        // install stale text after A returns early on the same check.
         view.animate().cancel()
+        view.alpha = 1f
+        if (view.text.toString() == text) return
         view.animate().alpha(0f).setDuration(150).withEndAction {
             view.text = text
             view.animate().alpha(1f).setDuration(150).start()

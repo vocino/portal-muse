@@ -429,6 +429,19 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
 - Daemon now logs reply peak/rms/s + input suppressions; app
   logs suppressions too. 27/27 daemon tests green.
 
+## Breakage: daemon drop (Dec 25, night) — GREEN
+
+- kill -9 the daemon mid-link: app logs EOF, backs off 2/4/8s,
+  pill goes amber Reconnecting. Restart: auto relink, green
+  Online, no touch. Screenshots both sides.
+- Ambient line went stale on drop ("Tap Ember to ask" while
+  offline) — fixed by re-rendering idle on link change.
+- Screenshots then caught the line FLAPPING offline/online text:
+  swapText's equality check ran before cancel, so a rapid
+  A->B->A dropped the final A and B's fade installed stale
+  text. Fixed (cancel + alpha reset first). Built, NOT installed
+  — V asked for a calm screen; verify on next engagement.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
