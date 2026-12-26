@@ -140,6 +140,29 @@ Screenshot: clock + Listening + "Connected to Ember." live on screen.
 Next: voice both directions + captions + six-foot wake (needs a human
 voice), then breakage suite, then revoke/wipe the rehearsal token.
 
+## Snag report + voice blocker (Dec 25, evening)
+
+App list: the gadget vanished from the Muse app after "connected" and a
+re-tap says "couldn't connect". Both explained, neither is breakage. The
+bridge reboots after delivery, the BLE link drops, the app entry goes
+with it; the re-tap correctly fails at "portal not found on LAN" because
+the one-time receiver already died on success. UX wart for the Rachel
+phase (candidate fix: bridge stays BLE-connected as a quiet companion
+after delivery). Fake rig killed.
+
+Voice blocker: dev panel opened (5 taps on the clock), TAP-TO-TALK TEST
+logs "call test: stored refresh unusable. Nothing sent." Root cause:
+GadgetAuth.buildRefreshRequest returns null unless the refresh token
+contains ":". Stock vm_api.c instead tolerates both shapes (strips a
+prefix before ":" when present, else uses the whole token), and the
+control refreshed identical-format tokens through Meta. Current device
+refresh tokens carry no colon, so the app-side gate is stale. The whole
+delivery chain is length-clean (heap strdup end to end, no truncation):
+the stored token is complete and valid, only the gate rejects it. Voice
+cannot work until the app is fixed. Fix: one line in GadgetAuth.kt on
+the PC (drop the colon requirement), rebuild with the same signing key
+so the stored pair survives, reinstall.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
