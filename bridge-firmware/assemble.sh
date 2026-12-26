@@ -20,6 +20,17 @@ cp -a "$UPSTREAM" "$WORK"
 rm -rf "$WORK/.git" "$WORK/build" "$WORK/build-"*
 cp "$HERE"/src/bridge_* "$WORK/main/"
 cp "$HERE/sdkconfig.bridge" "$WORK/devices/sdkconfig.bridge"
+
+# Optional local SDK token (never committed): local-config/sdk-token.txt holds
+# the raw token; it becomes a generated defaults file, never echoed.
+TOKEN_EXTRA=""
+TOKEN_FILE="$ROOT/local-config/sdk-token.txt"
+if [ -f "$TOKEN_FILE" ]; then
+  tr -d '\r\n' < "$TOKEN_FILE" > "$WORK/devices/.sdk-token-raw"
+  { printf 'CONFIG_GADGET_SDK_TOKEN="'; cat "$WORK/devices/.sdk-token-raw"; printf '"\n'; } > "$WORK/devices/sdkconfig.token-local"
+  rm -f "$WORK/devices/.sdk-token-raw"
+  TOKEN_EXTRA=";devices/sdkconfig.token-local"
+fi
 for p in "$HERE"/patches/*.patch; do
   patch -s -p1 -d "$WORK" < "$p"
 done
@@ -50,5 +61,5 @@ cd "$WORK"
 exec idf.py -B build-bridge \
   -DIDF_TARGET=esp32c5 \
   -DSDKCONFIG=build-bridge/sdkconfig \
-  -DSDKCONFIG_DEFAULTS='sdkconfig.defaults;devices/sdkconfig.bridge' \
+  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.bridge$TOKEN_EXTRA" \
   ${PORT_ARGS[@]+"${PORT_ARGS[@]}"} "$ACTION"

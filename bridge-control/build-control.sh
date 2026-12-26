@@ -21,6 +21,17 @@ if [ ! -d "$WORK/main" ]; then
 fi
 cp "$HERE/sdkconfig.$BOARD" "$WORK/devices/sdkconfig.$BOARD"
 
+# Optional local SDK token (never committed): local-config/sdk-token.txt holds
+# the raw token; it becomes a generated defaults file, never echoed.
+TOKEN_EXTRA=""
+TOKEN_FILE="$ROOT/local-config/sdk-token.txt"
+if [ -f "$TOKEN_FILE" ]; then
+  tr -d '\r\n' < "$TOKEN_FILE" > "$WORK/devices/.sdk-token-raw"
+  { printf 'CONFIG_GADGET_SDK_TOKEN="'; cat "$WORK/devices/.sdk-token-raw"; printf '"\n'; } > "$WORK/devices/sdkconfig.token-local"
+  rm -f "$WORK/devices/.sdk-token-raw"
+  TOKEN_EXTRA=";devices/sdkconfig.token-local"
+fi
+
 # shellcheck disable=SC1091
 . "$ROOT/toolchain/esp-idf-v6/export.sh" >/dev/null 2>&1
 
@@ -47,5 +58,5 @@ cd "$WORK"
 exec idf.py -B "build-$BOARD" \
   -DIDF_TARGET=esp32c5 \
   -DSDKCONFIG="build-$BOARD/sdkconfig" \
-  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.$BOARD" \
+  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.$BOARD$TOKEN_EXTRA" \
   ${PORT_ARGS[@]+"${PORT_ARGS[@]}"} "$ACTION"

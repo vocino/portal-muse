@@ -79,6 +79,19 @@ solution space:
 - Reusable later: Vosk wake rule + wakeeval scoring, Noise/voice Kotlin
   port, byte-for-byte pairing test vectors.
 
+## Control result (Dec 25, stock on bridge board, orig flash backed up)
+
+Phone taps Connect -> full handshake over serial: connect, mtu 256,
+subscribe, get_device_info (2 chunks), hello (4 chunks), encrypted +
+finished, confirm_required, BOOT press -> pairing_confirmed. Then the phone
+hangs up and the app reports the gadget has no SDK token. Proven:
+- BLE + crypto + chunking + confirm_press all work with pure stock.
+- The app sails past device_info with NO mgcommands/wifi_auth and a stock
+  mfg flag: the old firmware's three divergences were unnecessary.
+- An SDK token baked into the build is mandatory for pairing to proceed.
+Next: rebuild control + bridge with the user's SDK token (local file only),
+reflash, tap again; expect wifi_scan -> provision_v2 on the control.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
