@@ -267,11 +267,28 @@ in the reply (prebuffer + 320 ms track buffer added, unverified on
 a live reply until the next call). UI-thread socket writes are now
 banned (sender executor) after they silently ate start/end_call.
 
+## Live video call PROVEN (Dec 25)
+
+Daemon `--video` drives upstream `VideoCall` (Opus + H.264 over SRTP,
+media over TCP here); H.264 access units forward over USB to the
+Portal's hardware decoder (OMX.qcom.video.decoder.avc, explicit
+selection — the software decoder can't render to a Surface). First
+call: 374 frames in ~16 s at 448x768, 0 units dropped, Lucy
+full-screen with a state pill; screenshot verified by eye. Video
+self-test (encoder loopback through the production decoder):
+201 encoded, 199 decoded, 640x480, all hardware. Decoder notes: QC
+encoder emits Annex-B, not AVCC; Surface output reports size 0 (count
+releases); failed codec instances must be released or they exhaust.
+
+Owed: captions on video calls (VideoCall has no transcript events;
+chat-subscribe path unverified), narrow device commands end to end.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
 2. ~~USB transport + echo~~ GREEN (see above).
 3. ~~First live voice call~~ GREEN (see above).
+4. ~~Live video call~~ GREEN (see above).
 2. USB transport + daemon: Portal PCM in, reply PCM out, H.264 out.
 3. Portal audio/video ends + captions/state/cards on the text link.
 4. Hey Lucy local wake with pre-roll, gated on kitchen metrics.
