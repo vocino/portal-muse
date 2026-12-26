@@ -42,17 +42,28 @@ PORTAL_SPECS = {
         "description": "Show a recipe card on the kitchen Portal screen.",
         "required": {
             "title": {"type": "string", "description": "Recipe name."},
-            "steps": {"type": "string", "description": "Numbered steps, one per line."},
+            "step": {"type": "string", "description": "The current step, shown large."},
         },
-        "optional": {},
+        "optional": {
+            "steplabel": {"type": "string", "description": "Small label above the step, e.g. Step 2 of 5."},
+            "next": {"type": "string", "description": "Upcoming step, shown as Next: ...."},
+            "takeaway": {"type": "string", "description": "One-line summary under the title."},
+            "ingredients": {"type": "string", "description": "Checkable rows as qty|name pairs separated by ;."},
+            "timersec": {"type": "integer", "description": "Step timer chip length in seconds, 0 to hide."},
+            "timerlabel": {"type": "string", "description": "Name for the step timer."},
+        },
     },
     "portal.show_list": {
         "description": "Show a facts or shopping-list card on the kitchen Portal screen.",
         "required": {
             "title": {"type": "string", "description": "Card heading."},
-            "items": {"type": "string", "description": "Items, one per line."},
         },
-        "optional": {},
+        "optional": {
+            "kv": {"type": "string", "description": "Label|value rows separated by ;."},
+            "items": {"type": "string", "description": "Plain items, one per line."},
+            "score": {"type": "string", "description": "Sports rows as Team|q1,q2,q3,q4 separated by ;."},
+            "source": {"type": "string", "description": "Small source line under the rows."},
+        },
     },
     "portal.show_photo": {
         "description": "Show a photo card on the kitchen Portal screen.",

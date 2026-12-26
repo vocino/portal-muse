@@ -344,6 +344,53 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
 - Call sessions learned (suffixes only): sess 730d24 then 015892,
   thread 3c85f0 stable across calls. Temp probe reverted.
 
+## Turn outage (Dec 25, night) — server-side, quiet period
+
+- Mic live again (V flipped the switch; capture shows room tone +
+  loud TTS), but turns still dead: 7 straight misses over 40 min.
+- Fresh thread `portal-probe-1`: ADMITTED (server takes
+  client-chosen IDs — side-chat plan validated) but silent. The
+  stable-thread wedge theory is dead.
+- Video call in the outage: 1184 frames down, 0 dropped. Media flows
+  both ways; only turn-taking is dead, all threads, voice + video.
+- Upstream mirror is current (1c26f96, today) — no newer client to
+  take. No hangup/list-calls API exists to clear a zombie.
+- Quiet period: no more calls until V reports or time passes.
+  V-asks pending: (1) Muse app — does `portal-probe-1` show, did
+  Lucy hear tonight's calls? (2) press volume-up 5x, report.
+
+## Volume (Dec 25, night)
+
+- Keyevents drive STREAM_MUSIC (proven 2->0->3). TTS speaks on
+  MUSIC; the link speaker is USAGE_VOICE_COMMUNICATION.
+- Fix in: setVolumeControlStream follows the call (VOICE_CALL in
+  call, MUSIC otherwise). UNVERIFIED — needs a real call.
+- Physical buttons possibly dead (V: slider does nothing). V test
+  pending (press 5x, I compare dumpsys).
+
+## Boot to ambient (Dec 25, night) — GREEN
+
+- `lucyHome` pref: routeSetup returns early, cold start lands on
+  ambient, token prompt never shows. Proven by force-stop + start.
+- Reboot finding: install -r clears preferred HOME (chooser
+  appeared); re-set via cmd package. Recovery must re-set HOME
+  after any reinstall. adb reverse rules die on reboot too.
+
+## Design pass (Dec 25, night) — 14 states shot
+
+- listening, thinking, speaking+captions, done, error, muted,
+  recording, night, updating, offline, timer, recipe, shoplist,
+  ambient. All render; muted unmissable, LIVE banner yellow.
+- Findings: LIVE banner overlaps the clock; rail timer text goes
+  stale across card switches; action button persists into states
+  without one; "Ember" label + "Reconnecting…" wording await the
+  Lucy rename pass.
+- Contract bug FOUND + FIXED: daemon sent recipe.steps / flat
+  items, Portal reads step/next/ingredients + kv/score. Daemon now
+  speaks the rich shape, Portal renders plain items; rich recipe
+  and items list proven via the executor path with screenshots.
+- 26/26 daemon tests green.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).

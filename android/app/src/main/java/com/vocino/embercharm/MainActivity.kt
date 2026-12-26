@@ -86,6 +86,7 @@ class MainActivity : Activity() {
         startMicFeed()
         wireVideoSurface()
         hideSystemBars()
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
         wireOrbGestures()
         renderIdle()
         tickClock()
@@ -679,20 +680,36 @@ class MainActivity : Activity() {
                 teams++
             }
             Log.i(TAG, "score card: $teams teams")
-        } else {
-            var count = 0
-            for (item in (intent.getStringExtra("kv") ?: "").split(";")) {
-                val parts = item.split("|", limit = 2)
-                if (parts.size < 2) continue
-                val row = LayoutInflater.from(this)
-                    .inflate(R.layout.kv_row, rows, false)
-                row.findViewById<TextView>(R.id.kvLabel).text = parts[0].trim()
-                row.findViewById<TextView>(R.id.kvValue).text = parts[1].trim()
-                rows.addView(row)
-                count++
-            }
-            Log.i(TAG, "facts card: $count rows")
+            return
         }
+        var count = 0
+        for (item in (intent.getStringExtra("kv") ?: "").split(";")) {
+            val parts = item.split("|", limit = 2)
+            if (parts.size < 2) continue
+            val row = LayoutInflater.from(this)
+                .inflate(R.layout.kv_row, rows, false)
+            row.findViewById<TextView>(R.id.kvLabel).text = parts[0].trim()
+            row.findViewById<TextView>(R.id.kvValue).text = parts[1].trim()
+            rows.addView(row)
+            count++
+        }
+        if (count > 0) {
+            Log.i(TAG, "facts card: $count rows")
+            return
+        }
+        val items = (intent.getStringExtra("items") ?: "").split("\n")
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        for (item in items) {
+            val row = LayoutInflater.from(this)
+                .inflate(R.layout.kv_row, rows, false)
+            val label = row.findViewById<TextView>(R.id.kvLabel)
+            label.text = item
+            label.textSize = 30f
+            label.setTextColor(0xFFF5EDDF.toInt())
+            row.findViewById<TextView>(R.id.kvValue).visibility = View.GONE
+            rows.addView(row)
+        }
+        Log.i(TAG, "facts card: ${items.size} plain items")
     }
 
     private fun showPhotoCard(intent: Intent) {
@@ -1018,6 +1035,8 @@ class MainActivity : Activity() {
     // ---------- setup flow (gated onboarding, resumable across restarts) ----------
 
     private fun routeSetup() {
+        // Lucy's home never shows pairing: the daemon is the backend.
+        if (settings.lucyHome) return
         val facts = SetupFacts(settings.hasToken, settings.named, settings.paired, settings.setup)
         when (val s = facts.screen) {
             is SetupScreen.Setup -> {
@@ -1045,7 +1064,8 @@ class MainActivity : Activity() {
         return intent.hasExtra("state") || intent.hasExtra("card") || intent.hasExtra("tasks") ||
             intent.hasExtra("pair") || intent.hasExtra("sdkToken") || intent.hasExtra("name") ||
             intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag") ||
-            intent.hasExtra("lucyCall") || intent.hasExtra("videoSelfTest") || intent.hasExtra("videoOff")
+            intent.hasExtra("lucyCall") || intent.hasExtra("videoSelfTest") || intent.hasExtra("videoOff") ||
+            intent.hasExtra("setupFinish") || intent.hasExtra("setupReset") || intent.hasExtra("lucyHome")
     }
 
     private fun hideSetupViews() {
@@ -1250,6 +1270,10 @@ class MainActivity : Activity() {
             Log.i(TAG, "wake -> ${settings.wakeEnabled}")
         }
         if (intent.hasExtra("setupFinish")) finishSetup()
+        if (intent.hasExtra("lucyHome")) {
+            settings.lucyHome = intent.getBooleanExtra("lucyHome", true)
+            Log.i(TAG, "lucyHome -> ${settings.lucyHome}")
+        }
         if (intent.hasExtra("diag")) logDiagnostics()
         intent.getStringExtra("lucyCall")?.let {
             when (it.lowercase()) {
@@ -1445,12 +1469,14 @@ class MainActivity : Activity() {
                 lucy?.flushSpeaker()
             event["call"] == "active" -> {
                 inCall = true
+                setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL)
                 Log.i(TAG, "lucy call active (video=${event["video"]})")
                 if (event["video"] == true) showVideoOverlay()
                 setState(VoiceState.LISTENING, caption = "")
             }
             event["call"] == "ended" -> {
                 inCall = false
+                setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
                 lucy?.flushSpeaker()
                 hideVideoOverlay()
                 Log.i(TAG, "lucy call ended: ${event["reason"]}")
@@ -1458,6 +1484,7 @@ class MainActivity : Activity() {
             }
             event["call"] == "failed" -> {
                 inCall = false
+                setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
                 Log.w(TAG, "lucy call failed: ${event["error"]}")
                 setState(VoiceState.ERROR, title = "Couldn't reach Lucy.",
                     body = event["error"]?.toString().orEmpty(), action = "Try again")

@@ -352,11 +352,32 @@ class Daemon:
             link.send_json({"card": "timer", "label": str(request.get("label", "Timer"))[:80],
                             "seconds": seconds})
         elif command == "portal.show_recipe":
-            link.send_json({"card": "recipe", "title": str(request.get("title", ""))[:120],
-                            "steps": str(request.get("steps", ""))[:4000]})
+            try:
+                timersec = int(request.get("timersec", 0))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "timersec must be an integer"}
+            if timersec < 0:
+                return {"ok": False, "error": "timersec must be 0 or more"}
+            card: dict = {"card": "recipe",
+                          "title": str(request.get("title", ""))[:120],
+                          "step": str(request.get("step", ""))[:2000]}
+            for key, limit in (("steplabel", 120), ("next", 500),
+                               ("takeaway", 500), ("ingredients", 2000),
+                               ("timerlabel", 120)):
+                value = str(request.get(key, ""))
+                if value:
+                    card[key] = value[:limit]
+            if timersec:
+                card["timersec"] = timersec
+            link.send_json(card)
         elif command == "portal.show_list":
-            link.send_json({"card": "facts", "title": str(request.get("title", ""))[:120],
-                            "items": str(request.get("items", ""))[:4000]})
+            card = {"card": "facts", "title": str(request.get("title", ""))[:120]}
+            for key, limit in (("kv", 4000), ("items", 4000),
+                               ("score", 2000), ("source", 200)):
+                value = str(request.get(key, ""))
+                if value:
+                    card[key] = value[:limit]
+            link.send_json(card)
         elif command == "portal.show_photo":
             url = str(request.get("url", ""))
             if not url.startswith(("https://", "http://")) or len(url) > 2048:
@@ -419,12 +440,27 @@ class Daemon:
         link.on_command = lambda message: self._command(link, message)
         if self.args.echo:
             asyncio.create_task(self._echo_loop(link), name="echo")
+        elif self.args.record_only:
+            asyncio.create_task(self._record_loop(link), name="record")
         try:
             await link.run()
         finally:
             if self.link is link:
                 self.link = None
             await self._end_call("link_down")
+
+    async def _record_loop(self, link: PortalLink) -> None:
+        """Mic frames to a file, nothing played back. For level checks."""
+        received = 0
+        try:
+            with open(self.args.record_only, "wb") as handle:
+                async for frame in link.mic_frames():
+                    handle.write(frame)
+                    received += len(frame)
+        except LinkDown:
+            pass
+        finally:
+            log.info("record totals: %d bytes up", received)
 
     # -- echo mode: transport proof with no pairing and no call ----------
 
@@ -644,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="loop portal mic back to its speaker; no pairing, no call")
     parser.add_argument("--record-mic", default=None, metavar="FILE",
                         help="in echo mode, also dump raw portal mic PCM16 to FILE")
+    parser.add_argument("--record-only", default=None, metavar="FILE",
+                        help="dump portal mic PCM16 to FILE without playing it back")
     parser.add_argument("--video", action="store_true", help="video calls (needs libopus)")
     parser.add_argument("--vm-id-file", default=None,
                         help="file holding the exact leased VM ID (default: local-config/vm-id.txt)")

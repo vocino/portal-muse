@@ -53,6 +53,15 @@ class EmberSettings(context: Context) {
         get() = prefs.getBoolean(KEY_WAKE, false)
         set(value) = prefs.edit().putBoolean(KEY_WAKE, value).apply()
 
+    /**
+     * Lucy's kitchen screen: boot straight to ambient, never the token
+     * and pairing flow. The daemon over USB is the backend; the lucy
+     * link drives the connection pill. Set once per install via lab.
+     */
+    var lucyHome: Boolean
+        get() = prefs.getBoolean(KEY_LUCY_HOME, false)
+        set(value) = prefs.edit().putBoolean(KEY_LUCY_HOME, value).apply()
+
     /** Lab only: forget everything, back to first run. */
     fun resetSetup() {
         prefs.edit()
@@ -71,5 +80,6 @@ class EmberSettings(context: Context) {
         const val KEY_PAIRED = "paired"
         const val KEY_SETUP = "setup"
         const val KEY_WAKE = "wakeEnabled"
+        const val KEY_LUCY_HOME = "lucyHome"
     }
 }

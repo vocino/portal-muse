@@ -49,12 +49,24 @@ class CardTest(unittest.IsolatedAsyncioTestCase):
         link = FakeLink()
         daemon = make_daemon(link)
         self.assertEqual(await daemon._card_command(
-            {"cmd": "portal.show_recipe", "title": "T", "steps": "1\n2"}), {"ok": True})
+            {"cmd": "portal.show_recipe", "title": "T", "step": "Boil.",
+             "steplabel": "Step 1 of 2", "timersec": 300}), {"ok": True})
         self.assertEqual(await daemon._card_command(
             {"cmd": "portal.show_list", "title": "L", "items": "a\nb"}), {"ok": True})
         self.assertEqual(await daemon._card_command(
             {"cmd": "portal.show_photo", "url": "https://x/y.png", "caption": "C"}), {"ok": True})
         self.assertEqual([m["card"] for m in link.sent], ["recipe", "facts", "photo"])
+        self.assertEqual(link.sent[0]["step"], "Boil.")
+        self.assertEqual(link.sent[0]["timersec"], 300)
+
+    async def test_recipe_timersec_validated(self):
+        link = FakeLink()
+        daemon = make_daemon(link)
+        self.assertFalse((await daemon._card_command(
+            {"cmd": "portal.show_recipe", "title": "T", "timersec": "soon"}))["ok"])
+        self.assertFalse((await daemon._card_command(
+            {"cmd": "portal.show_recipe", "title": "T", "timersec": -5}))["ok"])
+        self.assertEqual(link.sent, [])
 
     async def test_photo_url_gated(self):
         link = FakeLink()
