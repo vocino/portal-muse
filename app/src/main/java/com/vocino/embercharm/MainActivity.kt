@@ -12,7 +12,14 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.graphics.Paint
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.view.LayoutInflater
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -35,6 +42,12 @@ class MainActivity : Activity() {
     private var recordStartAt = 0L
     private var recordPausedAt = 0L
     private var recordTick: Runnable? = null
+    private var activeCard: String? = null
+    private var timerEndsAt = 0L
+    private var timerRemainingMs = 0L
+    private var timerLabel = ""
+    private var timerPaused = false
+    private var timerTick: Runnable? = null
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -121,6 +134,14 @@ class MainActivity : Activity() {
             camera = intent.getBooleanExtra("camera", false),
             hwmuted = intent.getBooleanExtra("hwmuted", false),
         )
+        when (intent.getStringExtra("card")) {
+            "timer" -> showTimerCard(
+                intent.getStringExtra("label") ?: "Timer",
+                intent.getIntExtra("seconds", 60),
+            )
+            "recipe" -> showRecipeCard(intent)
+            "clear" -> clearCard()
+        }
     }
 
     private fun setState(
@@ -134,6 +155,7 @@ class MainActivity : Activity() {
         progress: Int? = null,
         camera: Boolean = false,
         hwmuted: Boolean = false,
+        keepCard: Boolean = false,
     ) {
         returnToIdle?.let { ui.removeCallbacks(it) }
         returnToIdle = null
@@ -201,6 +223,9 @@ class MainActivity : Activity() {
             if (next == VoiceState.RECORDING && camera) View.VISIBLE else View.GONE
         renderRecording(next == VoiceState.RECORDING, camera, hwmuted)
 
+        if (!keepCard && next != VoiceState.DONE) clearCard()
+        if (next == VoiceState.DONE && activeCard != "timer" && activeCard != "recipe") clearCard()
+
         when (next) {
             VoiceState.IDLE -> renderIdle()
             VoiceState.LISTENING -> renderStage(title, body, null, null)
@@ -214,7 +239,8 @@ class MainActivity : Activity() {
                 renderStage(title, body, null, doneStampText())
                 returnToIdle = Runnable {
                     Log.i(TAG, "done: 60 s elapsed, returning to ambient")
-                    setState(VoiceState.IDLE)
+                    val persist = activeCard == "timer" || activeCard == "recipe"
+                    setState(VoiceState.IDLE, keepCard = persist)
                 }.also { ui.postDelayed(it, 60_000) }
                 Log.i(TAG, "done: returning to ambient in 60 s")
             }
@@ -264,6 +290,174 @@ class MainActivity : Activity() {
                 ui.postDelayed(this, 500)
             }
         }.also { ui.post(it) }
+    }
+
+    // ---------- hero cards: one at a time on the stage ----------
+
+    private fun stageCardHost(): FrameLayout = findViewById(R.id.cardStage)
+
+    private fun clearCard() {
+        stopTimerEngine()
+        activeCard = null
+        stageCardHost().removeAllViews()
+        stageCardHost().visibility = View.GONE
+        findViewById<View>(R.id.stage).visibility = View.VISIBLE
+    }
+
+    private fun mountCard(layout: Int): View {
+        stopTimerEngine()
+        val host = stageCardHost()
+        host.removeAllViews()
+        val card = LayoutInflater.from(this).inflate(layout, host, false)
+        host.addView(card)
+        host.visibility = View.VISIBLE
+        findViewById<View>(R.id.stage).visibility = View.GONE
+        return card
+    }
+
+    private fun showTimerCard(label: String, seconds: Int) {
+        activeCard = "timer"
+        timerLabel = label
+        val card = mountCard(R.layout.card_timer)
+        card.findViewById<TextView>(R.id.timerLabel).text = label
+        val pause = card.findViewById<Button>(R.id.timerPause)
+        val cancel = card.findViewById<Button>(R.id.timerCancel)
+        pause.text = "Pause"
+        cancel.text = "Cancel"
+        pause.setOnClickListener { toggleTimerPause() }
+        cancel.setOnClickListener {
+            Log.i(TAG, "timer cancelled: $label")
+            clearCard()
+            setRailTimer(null)
+        }
+        timerEndsAt = System.currentTimeMillis() + seconds * 1000L
+        timerPaused = false
+        Log.i(TAG, "timer started: $label ${seconds}s")
+        timerTick = object : Runnable {
+            override fun run() {
+                if (activeCard != "timer" || timerPaused) return
+                val left = timerEndsAt - System.currentTimeMillis()
+                if (left <= 0) {
+                    expireTimer()
+                    return
+                }
+                paintTimer(left)
+                ui.postDelayed(this, 500)
+            }
+        }.also { ui.post(it) }
+    }
+
+    private fun paintTimer(leftMs: Long) {
+        val s = (leftMs + 500) / 1000
+        val text = "%d:%02d".format(s / 60, s % 60)
+        findViewById<TextView>(R.id.timerDigits)?.text = text
+        setRailTimer("$timerLabel $text")
+    }
+
+    private fun toggleTimerPause() {
+        if (activeCard != "timer") return
+        val pause = findViewById<Button>(R.id.timerPause) ?: return
+        if (timerPaused) {
+            timerEndsAt = System.currentTimeMillis() + timerRemainingMs
+            timerPaused = false
+            pause.text = "Pause"
+            Log.i(TAG, "timer resumed: $timerLabel")
+            timerTick?.let { ui.post(it) }
+        } else {
+            timerRemainingMs = timerEndsAt - System.currentTimeMillis()
+            timerPaused = true
+            pause.text = "Resume"
+            timerTick?.let { ui.removeCallbacks(it) }
+            Log.i(TAG, "timer paused: $timerLabel")
+        }
+    }
+
+    private fun expireTimer() {
+        Log.i(TAG, "timer expired: $timerLabel, beeping")
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 600)
+            ui.postDelayed({ tone.release() }, 800)
+        } catch (e: Exception) {
+            Log.w(TAG, "beep failed: ${e.javaClass.simpleName}")
+        }
+        findViewById<TextView>(R.id.timerDigits)?.text = "0:00"
+        findViewById<TextView>(R.id.timerLabel)?.text = "DONE — $timerLabel"
+        setRailTimer("Timer done")
+        findViewById<Button>(R.id.timerPause)?.visibility = View.GONE
+        findViewById<Button>(R.id.timerCancel)?.apply {
+            text = "Dismiss"
+            setOnClickListener {
+                Log.i(TAG, "timer dismissed")
+                clearCard()
+                setRailTimer(null)
+            }
+        }
+    }
+
+    private fun stopTimerEngine() {
+        timerTick?.let { ui.removeCallbacks(it) }
+        timerTick = null
+    }
+
+    private fun setRailTimer(text: String?) {
+        findViewById<TextView>(R.id.timerPill)?.text = text ?: "No timers"
+    }
+
+    private fun showRecipeCard(intent: Intent) {
+        activeCard = "recipe"
+        val card = mountCard(R.layout.card_recipe)
+        card.findViewById<TextView>(R.id.recipeTitle).text =
+            intent.getStringExtra("title") ?: "Recipe"
+        card.findViewById<TextView>(R.id.recipeTakeaway).text =
+            intent.getStringExtra("takeaway") ?: ""
+        card.findViewById<TextView>(R.id.recipeStepLabel).text =
+            intent.getStringExtra("steplabel") ?: ""
+        card.findViewById<TextView>(R.id.recipeStep).text =
+            intent.getStringExtra("step") ?: ""
+        card.findViewById<TextView>(R.id.recipeNext).text =
+            intent.getStringExtra("next")?.let { "Next: $it" } ?: ""
+        val table = card.findViewById<LinearLayout>(R.id.ingredientTable)
+        val raw = intent.getStringExtra("ingredients") ?: ""
+        var rows = 0
+        for (item in raw.split(";")) {
+            val parts = item.split("|", limit = 2)
+            if (parts.size < 2) continue
+            val row = LayoutInflater.from(this)
+                .inflate(R.layout.ingredient_row, table, false)
+            val qty = row.findViewById<TextView>(R.id.rowQty)
+            val name = row.findViewById<TextView>(R.id.rowName)
+            val check = row.findViewById<TextView>(R.id.rowCheck)
+            qty.text = parts[0].trim()
+            name.text = parts[1].trim()
+            check.text = "\u2713"
+            var done = false
+            row.setOnClickListener {
+                done = !done
+                check.visibility = if (done) View.VISIBLE else View.INVISIBLE
+                name.paintFlags = if (done) {
+                    name.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                } else {
+                    name.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                }
+                name.alpha = if (done) 0.5f else 1f
+                Log.i(TAG, "ingredient ${if (done) "checked" else "unchecked"}: ${name.text}")
+            }
+            table.addView(row)
+            rows++
+        }
+        Log.i(TAG, "recipe card: $rows ingredients")
+        val timerSec = intent.getIntExtra("timersec", 0)
+        val chip = card.findViewById<Button>(R.id.recipeTimerChip)
+        if (timerSec > 0) {
+            val label = intent.getStringExtra("timerlabel") ?: "Step timer"
+            chip.visibility = View.VISIBLE
+            chip.text = "Timer %d:%02d".format(timerSec / 60, timerSec % 60)
+            chip.setOnClickListener {
+                Log.i(TAG, "recipe inline timer tapped: $label")
+                showTimerCard(label, timerSec)
+            }
+        }
     }
 
     private fun renderIdle() {
