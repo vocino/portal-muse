@@ -48,10 +48,20 @@ FIRST, or "still green" is hollow.
       timer cards persist).
       DONE: `ember-app/evidence/state-done-3.png`. 60 s return
       implemented + log-verified.
-- [ ] S07 Timer running: hero digits, label, pause/cancel pills.
-- [ ] S08 Timer expired: audible + unmissable visual.
-- [ ] S09 Recipe: hero title, takeaway, ingredient table (tabular,
+- [x] S07 Timer running: hero digits, label, pause/cancel pills.
+      DONE: `ember-app/evidence/card-timer-running.png` (live 7:50,
+      rail mirror) + `-paused.png` (Resume, frozen digits). Pause,
+      resume, cancel all tap-proven, log-verified.
+- [x] S08 Timer expired: audible + unmissable visual.
+      DONE: `ember-app/evidence/card-timer-expired.png` (0:00,
+      DONE label, Dismiss, rail 'Timer done'). Beep fired, log-verified,
+      no failure. Dismiss tap-proven.
+- [x] S09 Recipe: hero title, takeaway, ingredient table (tabular,
       72px check rows), current step 36px + next preview, inline timer.
+      DONE: `ember-app/evidence/card-recipe-1.png`, `-checked.png`
+      (strikethrough + check, tap-proven), `-timer.png` (inline chip
+      jumps to a live timer card), `-utf8.png` (1/2 and degrees-F
+      render exactly).
 - [ ] S10 List / facts / score: hero + 3-5 key-values, source line.
 - [x] S11 Mic muted: soft red, plain words, stove-legible.
       DONE: `ember-app/evidence/state-muted-1.png` (dark-red orb, red pill).
