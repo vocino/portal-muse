@@ -1,0 +1,11 @@
+# Toolchain and firmware build trees are local and regenerable.
+toolchain/
+control-gadget/
+build*/
+managed_components/
+# Runtime evidence stays on disk, out of history (may contain RF captures).
+evidence/
+# Local secrets (SDK tokens, test configs). Never commit.
+*.token
+sdk-token.*
+local-config/

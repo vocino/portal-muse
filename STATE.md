@@ -1,0 +1,51 @@
+# Portal Ember — Zetatech notes (fresh start, Dec 25 2026)
+
+Goal: pair a first-gen Portal (Ember app) to Muse via a XIAO ESP32-C5 BLE
+bridge, rehearsed to the Lucy account first. PC repo intentionally NOT
+imported; rebuilding from the stock Gadget SDK on this machine.
+
+## Hardware inventory (verified Dec 25)
+
+- Portal (aloha): USB `2ec6:1804`, adb authorized, Android 9 / SDK 28.
+  Ember `com.vocino.emberportal` v0.5.0 is default HOME and foreground.
+  `_emberprovision._tcp` resolves on kitchen LAN; receiver port accepts TCP.
+- Bridge XIAO ESP32-C5 (old firmware): enumerated once as `/dev/ttyACM0`
+  (usb 1-11.2), then dropped on replug and has not come back.
+  Waiting on cable/port check. Old firmware left untouched on it.
+- Second XIAO ESP32-C5 (control): not yet plugged in.
+
+## Toolchain (this workspace)
+
+- `toolchain/esp-idf-v6`: ESP-IDF v6.0.1, esp32c5 tools installed.
+- `bridge-control/`: stock control build (overlay + script). Build verified:
+  `build-xiao-c5/muse-gadget.bin`, esp32c5, BOOT GPIO28, LED backend NONE.
+- `control-gadget/`: local stock-tree copy (regenerable, gitignored).
+
+## Stock protocol baseline (from SDK source, for the fresh bridge)
+
+- BT stack is NimBLE (old bridge firmware logged Bluedroid tags — it had
+  diverged from stock at the stack level).
+- Adv packet: flags + complete 128-bit service UUID + mfg data
+  (company 0xFFFF + 1 paired-flag byte). Scan response: complete name only.
+  This split is how stock fits the 31-byte legacy limit.
+- GATT service `7fdd3d1c-…`, RX `4d593029-…`, TX `d75dc4ca-…`
+  (full UUIDs in SDK `main/ble_server.c`).
+- `device_info` = type, node_id (`homelink-XXXXXX`, MAC-derived), version,
+  device_id, mac, model `hatch_link`, pairing_protocol 5,
+  pairing_auth, pairing_auth_epoch, pairing_policy `confirm_press`, build_sha.
+  No `mgcommands` / `wifi_auth` anywhere in stock — those were old-firmware
+  additions; the control experiment will show if the app needs them.
+- Identity: BLE name = PREFIX+SUFFIX+`-XXXXXX`. Fixed bridge name
+  (`MuseGadget-EMBR01`) needs a small identity change in the fresh firmware.
+- Provision flow (`on_provision`): join Wi-Fi from provision_v2, save API
+  URLs, accept tokens, connect VM over Noise, `auth_ok`, stop BLE.
+  Bridge hook: after Wi-Fi join, resolve Portal via mDNS and POST tokens
+  with the one-time code instead of opening the VM session.
+
+## Next
+
+1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
+2. Flash stock control onto second C5, pair-tap in Muse app (control).
+3. Fresh bridge firmware: stock + fixed BLE name + Portal POST + RAM-only
+   token handling. No Bluedroid, no adv truncation.
+4. Full chain, breakage suite, Lucy rehearsal with voice + captions + wake.

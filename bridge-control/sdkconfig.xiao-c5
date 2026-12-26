@@ -1,0 +1,7 @@
+# Seeed XIAO ESP32-C5 control overlay for the stock Gadget SDK.
+# The XIAO C5 matches the C5 DevKitC-1 defaults (esp32c5, 8 MB flash,
+# 8 MB PSRAM, BOOT on GPIO28); it just has no addressable status LED,
+# so the only functional change is LED backend NONE.
+CONFIG_HOMEHUB_LED_BACKEND_DEVKIT_GPIO27=n
+CONFIG_HOMEHUB_LED_BACKEND_NONE=y
+CONFIG_HOMEHUB_BUTTON_GPIO=28
