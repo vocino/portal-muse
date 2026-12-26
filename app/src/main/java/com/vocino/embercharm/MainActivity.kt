@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -21,7 +23,8 @@ import kotlin.math.sqrt
 class MainActivity : Activity() {
 
     enum class VoiceState {
-        IDLE, LISTENING, THINKING, SPEAKING, DONE
+        IDLE, LISTENING, THINKING, SPEAKING, DONE,
+        ERROR, MUTED, RECORDING, NIGHT, UPDATING, OFFLINE
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -29,6 +32,9 @@ class MainActivity : Activity() {
     private var micThread: Thread? = null
     private var returnToIdle: Runnable? = null
     private var demoLevel: Float? = null
+    private var recordStartAt = 0L
+    private var recordPausedAt = 0L
+    private var recordTick: Runnable? = null
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -109,6 +115,11 @@ class MainActivity : Activity() {
             title = intent.getStringExtra("title"),
             body = intent.getStringExtra("body"),
             steps = intent.getStringExtra("steps"),
+            action = intent.getStringExtra("action"),
+            queue = intent.getStringExtra("queue"),
+            progress = if (intent.hasExtra("progress")) intent.getIntExtra("progress", 0) else null,
+            camera = intent.getBooleanExtra("camera", false),
+            hwmuted = intent.getBooleanExtra("hwmuted", false),
         )
     }
 
@@ -118,6 +129,11 @@ class MainActivity : Activity() {
         title: String? = null,
         body: String? = null,
         steps: String? = null,
+        action: String? = null,
+        queue: String? = null,
+        progress: Int? = null,
+        camera: Boolean = false,
+        hwmuted: Boolean = false,
     ) {
         returnToIdle?.let { ui.removeCallbacks(it) }
         returnToIdle = null
@@ -132,8 +148,12 @@ class MainActivity : Activity() {
 
         pill.text = when (next) {
             VoiceState.THINKING -> "WORKING"
+            VoiceState.ERROR -> "BLOCKED"
             else -> next.name
         }
+        pill.setTextColor(
+            if (next == VoiceState.MUTED) 0xFFDE7B7B.toInt() else 0xFFC9BFAE.toInt()
+        )
         partial.visibility =
             if (next == VoiceState.LISTENING || next == VoiceState.SPEAKING) View.VISIBLE else View.GONE
         levelBar.visibility =
@@ -150,18 +170,45 @@ class MainActivity : Activity() {
         }
 
         orb.mode = when (next) {
-            VoiceState.IDLE -> EmberOrbView.Mode.IDLE
             VoiceState.LISTENING -> EmberOrbView.Mode.LISTENING
             VoiceState.THINKING -> EmberOrbView.Mode.THINKING
             VoiceState.SPEAKING -> EmberOrbView.Mode.SPEAKING
-            VoiceState.DONE -> EmberOrbView.Mode.IDLE
+            VoiceState.MUTED -> EmberOrbView.Mode.MUTED
+            VoiceState.ERROR, VoiceState.OFFLINE -> EmberOrbView.Mode.WITHDRAWN
+            else -> EmberOrbView.Mode.IDLE
         }
+
+        val queuePill = findViewById<TextView>(R.id.queuePill)
+        queuePill.visibility = if (queue.isNullOrEmpty()) View.GONE else View.VISIBLE
+        queuePill.text = queue ?: ""
+        val progressBar = findViewById<ProgressBar>(R.id.updateProgress)
+        progressBar.visibility = if (next == VoiceState.UPDATING) View.VISIBLE else View.GONE
+        if (progress != null) progressBar.progress = progress.coerceIn(0, 100)
+        val recovery = findViewById<Button>(R.id.recoveryButton)
+        if (next == VoiceState.ERROR || next == VoiceState.OFFLINE) {
+            recovery.visibility = View.VISIBLE
+            recovery.text = action ?: "Try again"
+            recovery.setOnClickListener {
+                Log.i(TAG, "recovery tapped; re-attempting")
+                setState(VoiceState.THINKING, title = "Trying again.", body = title ?: "")
+            }
+        } else {
+            recovery.visibility = View.GONE
+        }
+        findViewById<View>(R.id.nightDim).visibility =
+            if (next == VoiceState.NIGHT) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.cameraPill).visibility =
+            if (next == VoiceState.RECORDING && camera) View.VISIBLE else View.GONE
+        renderRecording(next == VoiceState.RECORDING, camera, hwmuted)
 
         when (next) {
             VoiceState.IDLE -> renderIdle()
             VoiceState.LISTENING -> renderStage(title, body, null, null)
             VoiceState.THINKING -> renderStage(title, body, steps, null)
             VoiceState.SPEAKING -> renderStage(title, body, null, null)
+            VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.MUTED,
+            VoiceState.UPDATING, VoiceState.NIGHT -> renderStage(title, body, steps, null)
+            VoiceState.RECORDING -> renderStage(title, body, null, null)
             VoiceState.DONE -> {
                 orb.celebrate()
                 renderStage(title, body, null, doneStampText())
@@ -172,6 +219,51 @@ class MainActivity : Activity() {
                 Log.i(TAG, "done: returning to ambient in 60 s")
             }
         }
+    }
+
+    private fun renderRecording(on: Boolean, camera: Boolean, hwmuted: Boolean) {
+        val banner = findViewById<View>(R.id.recordingBanner)
+        recordTick?.let { ui.removeCallbacks(it) }
+        recordTick = null
+        if (!on) {
+            banner.visibility = View.GONE
+            return
+        }
+        banner.visibility = View.VISIBLE
+        Log.i(TAG, "chime: record start (sound design debt)")
+        val status = findViewById<TextView>(R.id.recordingStatus)
+        status.text = when {
+            hwmuted -> "MIC MUTED"
+            camera -> "MIC + CAMERA"
+            else -> "MIC"
+        }
+        val pause = findViewById<Button>(R.id.recordingPause)
+        recordStartAt = System.currentTimeMillis()
+        recordPausedAt = 0L
+        pause.text = "Pause"
+        pause.setOnClickListener {
+            if (recordPausedAt == 0L) {
+                recordPausedAt = System.currentTimeMillis()
+                pause.text = "Resume"
+                status.text = "PAUSED"
+                Log.i(TAG, "recording paused")
+            } else {
+                recordStartAt += System.currentTimeMillis() - recordPausedAt
+                recordPausedAt = 0L
+                pause.text = "Pause"
+                Log.i(TAG, "recording resumed")
+            }
+        }
+        val timer = findViewById<TextView>(R.id.recordingTimer)
+        recordTick = object : Runnable {
+            override fun run() {
+                if (state != VoiceState.RECORDING) return
+                val end = if (recordPausedAt == 0L) System.currentTimeMillis() else recordPausedAt
+                val s = (end - recordStartAt) / 1000
+                timer.text = "%02d:%02d".format(s / 60, s % 60)
+                ui.postDelayed(this, 500)
+            }
+        }.also { ui.post(it) }
     }
 
     private fun renderIdle() {

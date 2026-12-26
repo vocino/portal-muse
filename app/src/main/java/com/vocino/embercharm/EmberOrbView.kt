@@ -16,7 +16,7 @@ class EmberOrbView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     enum class Mode {
-        IDLE, LISTENING, THINKING, SPEAKING
+        IDLE, LISTENING, THINKING, SPEAKING, MUTED, WITHDRAWN
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -52,12 +52,16 @@ class EmberOrbView @JvmOverloads constructor(
             Mode.LISTENING -> 2.5f
             Mode.THINKING -> 2f
             Mode.SPEAKING -> 3f
+            Mode.MUTED, Mode.WITHDRAWN -> 4f
         }
         val phase = t * (Math.PI * 2 / period).toFloat()
         val breath = sin(phase)
 
         var scale = 1f + 0.02f * breath
         var glow = 0.45f
+        var coreColor = core
+        var midColor = mid
+        var baseAlpha = 255
         when (mode) {
             Mode.LISTENING -> {
                 scale += 0.06f // lean in
@@ -73,6 +77,15 @@ class EmberOrbView @JvmOverloads constructor(
                 glow += 0.35f * swell
                 scale += 0.03f * swell
             }
+            Mode.MUTED -> {
+                coreColor = 0xFF8E3B3B.toInt()
+                midColor = 0xFF4A1F1F.toInt()
+                scale = 1f // still, no breath
+            }
+            Mode.WITHDRAWN -> {
+                scale = 0.94f + 0.01f * breath // smaller, dimmer
+                baseAlpha = 170
+            }
             Mode.IDLE -> {}
         }
         val sincePop = (now - celebrateAt) / 900f
@@ -87,11 +100,15 @@ class EmberOrbView @JvmOverloads constructor(
         val stops = floatArrayOf(0f, glow.coerceIn(0.2f, 0.9f), 1f)
         paint.shader = RadialGradient(
             cx, cy, radius,
-            intArrayOf(core, mid, 0x000A0908),
+            intArrayOf(coreColor, midColor, 0x000A0908),
             stops,
             Shader.TileMode.CLAMP,
         )
-        paint.alpha = if (mode == Mode.THINKING) (225 + 30 * breath).toInt() else 255
+        paint.alpha = if (mode == Mode.THINKING) {
+            (225 + 30 * breath).toInt()
+        } else {
+            baseAlpha
+        }
         canvas.drawCircle(cx, cy, radius, paint)
         postInvalidateOnAnimation()
     }
