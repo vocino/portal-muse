@@ -11,6 +11,8 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 
+#include "identity.h"
+
 static const char *TAG = "bridge.mdns";
 
 #define MDNS_PORT 5353
@@ -18,6 +20,7 @@ static const char *TAG = "bridge.mdns";
 #define SERVICE_NAME "_emberprovision._tcp.local"
 #define QUERY_INTERVAL_MS 500
 #define RECV_TIMEOUT_MS 250
+#define MAX_CANDIDATES 4
 
 static int dns_encode_name(const char *name, uint8_t *buf, int buf_len) {
     int pos = 0;
@@ -61,6 +64,34 @@ static int dns_decode_name(const uint8_t *pkt, int pkt_len, int pos,
     return bytes > 0 ? bytes : -1;
 }
 
+typedef struct {
+    char instance[96];
+    char target[64];
+    bridge_portal_t portal;
+} mdns_candidate_t;
+
+static mdns_candidate_t *find_candidate(mdns_candidate_t *cands,
+                                        const char *instance) {
+    for (int i = 0; i < MAX_CANDIDATES; i++)
+        if (cands[i].instance[0] && strcasecmp(cands[i].instance, instance) == 0)
+            return &cands[i];
+    return NULL;
+}
+
+static mdns_candidate_t *add_candidate(mdns_candidate_t *cands,
+                                       const char *instance) {
+    mdns_candidate_t *hit = find_candidate(cands, instance);
+    if (hit) return hit;
+    for (int i = 0; i < MAX_CANDIDATES; i++) {
+        if (!cands[i].instance[0]) {
+            snprintf(cands[i].instance, sizeof(cands[i].instance), "%s", instance);
+            ESP_LOGI(TAG, "instance %s", instance);
+            return &cands[i];
+        }
+    }
+    return NULL;
+}
+
 static void txt_copy_value(const char *entry, const char *key,
                            char *dst, size_t dst_len) {
     size_t kl = strlen(key);
@@ -84,14 +115,20 @@ static void parse_txt(const uint8_t *rdata, int rdlen, bridge_portal_t *out) {
     }
 }
 
-static bool resolve_complete(const bridge_portal_t *out) {
-    return out->ip[0] && out->port && out->code[0];
+static bool candidate_complete(const mdns_candidate_t *c) {
+    return c->portal.ip[0] && c->portal.port && c->portal.code[0];
+}
+
+/* A candidate is deliverable when its TXT names this bridge, or names none
+ * (old advert without ble). Anything naming another bridge is excluded. */
+static bool candidate_mine(const mdns_candidate_t *c) {
+    return candidate_complete(c) &&
+           (!c->portal.ble[0] ||
+            strcasecmp(c->portal.ble, identity_ble_name()) == 0);
 }
 
 static void parse_mdns_response(const uint8_t *pkt, int len,
-                                char *instance, size_t instance_len,
-                                char *target, size_t target_len,
-                                bridge_portal_t *out) {
+                                mdns_candidate_t *cands) {
     if (len < 12 || (pkt[2] & 0x80) == 0) return;  /* responses only */
     int qdcount = (pkt[4] << 8) | pkt[5];
     int total = ((pkt[6] << 8) | pkt[7]) + ((pkt[8] << 8) | pkt[9]) +
@@ -115,35 +152,54 @@ static void parse_mdns_response(const uint8_t *pkt, int len,
         if (pos + rdlen > len) break;
 
         if (rtype == 12) {  /* PTR: service -> instance */
-            if (!instance[0] &&
-                dns_decode_name(pkt, len, pos, instance, instance_len) > 0) {
-                ESP_LOGI(TAG, "instance %s", instance);
-            }
+            char inst[96];
+            if (dns_decode_name(pkt, len, pos, inst, sizeof(inst)) > 0)
+                add_candidate(cands, inst);
         } else if (rtype == 33 && rdlen >= 6) {  /* SRV: port + target */
-            if (instance[0] && strcasecmp(rname, instance) == 0 && !out->port) {
-                out->port = (pkt[pos + 4] << 8) | pkt[pos + 5];
-                if (dns_decode_name(pkt, len, pos + 6, target, target_len) < 0)
-                    target[0] = '\0';
-                ESP_LOGI(TAG, "srv port=%u target=%s", out->port, target);
+            mdns_candidate_t *c = find_candidate(cands, rname);
+            if (c && !c->portal.port) {
+                c->portal.port = (pkt[pos + 4] << 8) | pkt[pos + 5];
+                if (dns_decode_name(pkt, len, pos + 6, c->target,
+                                    sizeof(c->target)) < 0)
+                    c->target[0] = '\0';
+                ESP_LOGI(TAG, "srv port=%u target=%s",
+                         c->portal.port, c->target);
             }
         } else if (rtype == 16) {  /* TXT: code/node/ble */
-            if (instance[0] && strcasecmp(rname, instance) == 0)
-                parse_txt(pkt + pos, rdlen, out);
+            mdns_candidate_t *c = find_candidate(cands, rname);
+            if (c) parse_txt(pkt + pos, rdlen, &c->portal);
         } else if (rtype == 1 && rdlen == 4) {  /* A: target -> IPv4 */
-            if (!out->ip[0] && target[0] && strcasecmp(rname, target) == 0) {
-                snprintf(out->ip, sizeof(out->ip), "%d.%d.%d.%d",
-                         pkt[pos], pkt[pos + 1], pkt[pos + 2], pkt[pos + 3]);
-                ESP_LOGI(TAG, "portal at %s:%u", out->ip, out->port);
+            for (int i = 0; i < MAX_CANDIDATES; i++) {
+                mdns_candidate_t *c = &cands[i];
+                if (c->instance[0] && !c->portal.ip[0] && c->target[0] &&
+                    strcasecmp(rname, c->target) == 0) {
+                    snprintf(c->portal.ip, sizeof(c->portal.ip), "%d.%d.%d.%d",
+                             pkt[pos], pkt[pos + 1], pkt[pos + 2], pkt[pos + 3]);
+                    ESP_LOGI(TAG, "portal at %s:%u",
+                             c->portal.ip, c->portal.port);
+                    break;
+                }
             }
         }
         pos += rdlen;
     }
 }
 
+static bool pick_deliverable(const mdns_candidate_t *cands,
+                             bridge_portal_t *out) {
+    for (int i = 0; i < MAX_CANDIDATES; i++) {
+        if (candidate_mine(&cands[i])) {
+            *out = cands[i].portal;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool bridge_mdns_resolve_portal(bridge_portal_t *out, int timeout_ms) {
     memset(out, 0, sizeof(*out));
-    char instance[96] = {0};
-    char target[64] = {0};
+    mdns_candidate_t cands[MAX_CANDIDATES];
+    memset(cands, 0, sizeof(cands));
 
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sock < 0) { ESP_LOGW(TAG, "socket failed"); return false; }
@@ -179,10 +235,11 @@ bool bridge_mdns_resolve_portal(bridge_portal_t *out, int timeout_ms) {
         qlen = off + 4;
     }
 
+    bool found = false;
     int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
     int64_t next_query = 0;
     uint8_t rbuf[1024];
-    while (esp_timer_get_time() < deadline && !resolve_complete(out)) {
+    while (!found && esp_timer_get_time() < deadline) {
         int64_t now = esp_timer_get_time();
         if (qlen > 0 && now >= next_query) {
             sendto(sock, qbuf, qlen, 0,
@@ -190,16 +247,18 @@ bool bridge_mdns_resolve_portal(bridge_portal_t *out, int timeout_ms) {
             next_query = now + (int64_t)QUERY_INTERVAL_MS * 1000;
         }
         int n = recvfrom(sock, rbuf, sizeof(rbuf), 0, NULL, NULL);
-        if (n > 0) parse_mdns_response(rbuf, n, instance, sizeof(instance),
-                                       target, sizeof(target), out);
-        else vTaskDelay(pdMS_TO_TICKS(20));
+        if (n > 0) {
+            parse_mdns_response(rbuf, n, cands);
+            found = pick_deliverable(cands, out);
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
     }
 
     setsockopt(sock, IPPROTO_IP, IP_DROP_MEMBERSHIP, &mr, sizeof(mr));
     close(sock);
-    bool ok = resolve_complete(out);
     ESP_LOGI(TAG, "resolve %s (ip=%s port=%u code_len=%d)",
-             ok ? "ok" : "failed", out->ip, out->port,
+             found ? "ok" : "failed", out->ip, out->port,
              (int)strlen(out->code));
-    return ok;
+    return found;
 }
