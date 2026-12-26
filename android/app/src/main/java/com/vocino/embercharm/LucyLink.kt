@@ -53,6 +53,11 @@ class LucyLink {
     private var sock: Socket? = null
     private val sendLock = Any()
 
+    // All socket writes leave from background threads: Android throws
+    // NetworkOnMainThreadException for UI-thread writes, which silently
+    // ate every command until this executor existed.
+    private val sender = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     @Volatile
     private var backoffMs = 1000L
 
@@ -72,6 +77,7 @@ class LucyLink {
 
     fun stop() {
         running.set(false)
+        sender.shutdownNow()
         try {
             sock?.close()
         } catch (ignored: Exception) {
@@ -266,9 +272,15 @@ class LucyLink {
 
     fun sendCommand(json: String) {
         try {
-            sendFrame(JSON_UP, json.toByteArray(Charsets.UTF_8))
+            sender.execute {
+                try {
+                    sendFrame(JSON_UP, json.toByteArray(Charsets.UTF_8))
+                } catch (e: Exception) {
+                    Log.w(TAG, "lucy command unsent (${e.javaClass.simpleName})")
+                }
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "lucy command unsent (${e.javaClass.simpleName})")
+            Log.w(TAG, "lucy sender gone (${e.javaClass.simpleName})")
         }
     }
 
@@ -445,7 +457,10 @@ class LucyLink {
                 AudioTrack.Builder()
                     .setAudioAttributes(attributes)
                     .setAudioFormat(format)
-                    .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(FRAME_BYTES * 4))
+                    // ~320 ms of track buffer: reply audio arrives from the
+                    // network in bursts, and an 80 ms buffer underruns on
+                    // every jitter spike (8 underruns in one 4.6 s reply).
+                    .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(FRAME_BYTES * 8))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build()
@@ -462,6 +477,20 @@ class LucyLink {
             Log.i(TAG, "lucy speaker live 24k mono (minBuf $minBuf)")
             var teleAt = 0L
             try {
+                // Prebuffer one frame so playback never starts dry: play()
+                // before data guarantees the first underrun.
+                val first = speakerQueue.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+                if (first == null) {
+                    Log.i(TAG, "lucy speaker: no audio in 5 s, playing anyway")
+                } else {
+                    var off = 0
+                    while (off < first.size) {
+                        val n = t.write(first, off, first.size - off)
+                        if (n <= 0) break
+                        off += n
+                    }
+                    writtenTotal += first.size
+                }
                 t.play()
                 while (running.get() && linked && !Thread.currentThread().isInterrupted) {
                     val chunk = speakerQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)

@@ -314,6 +314,7 @@ class Daemon:
         link = PortalLink(reader, writer)
         self.link = link
         log.info("portal linked from %s", link.peer)
+        link.send_json({"hello": "lucyd", "version": 1})
         link.on_command = lambda message: self._command(link, message)
         if self.args.echo:
             asyncio.create_task(self._echo_loop(link), name="echo")
@@ -473,6 +474,7 @@ class Daemon:
         log.info("call %d: admitted (%s), running", call_id,
                  "video" if self.args.video else "voice")
         link.send_json({"call": "active", "video": bool(self.args.video)})
+        reason = "unknown"
         try:
             reason = await call.run(link.mic_frames(), link, realtime_input=True)
         except asyncio.CancelledError:
@@ -485,12 +487,12 @@ class Daemon:
         finally:
             stop.set()
             await asyncio.gather(connection, return_exceptions=True)
-        stats = getattr(call, "mic_stats", None)
-        if stats is not None:
-            log.info("call %d: mic %.1f s sent, %.1f%% muted by threshold",
-                     call_id, stats.sent_seconds, stats.muted_fraction * 100)
-        log.info("call %d ended: %s", call_id, reason)
-        link.send_json({"call": "ended", "reason": str(reason)[:200]})
+            stats = getattr(call, "mic_stats", None)
+            if stats is not None:
+                log.info("call %d: mic %.1f s sent, %.1f%% muted by threshold",
+                         call_id, stats.sent_seconds, stats.muted_fraction * 100)
+            log.info("call %d ended: %s", call_id, reason)
+            link.send_json({"call": "ended", "reason": str(reason)[:200]})
 
 
 def find_serial(explicit: str | None) -> str | None:
