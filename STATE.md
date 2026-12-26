@@ -131,6 +131,15 @@ wants `{code, pair: {token_type: device, access_token, refresh_token,
 bad pair. Fix: nested body + `node_id` key; fake now mirrors the real
 contract (code check + nested validation).
 
+## Live rehearsal round 2 (Dec 25): PAIRED, all legs proven
+
+Bridge: resolve ok -> POST 200 -> delivery ok -> auth_ok -> BLE stopped.
+Portal logcat: `EmberPortal: provisioned: Connected to Ember.`
+mDNS: PortalEmber gone (receiver died on success, as designed).
+Screenshot: clock + Listening + "Connected to Ember." live on screen.
+Next: voice both directions + captions + six-foot wake (needs a human
+voice), then breakage suite, then revoke/wipe the rehearsal token.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
