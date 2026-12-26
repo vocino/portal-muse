@@ -12,7 +12,7 @@ MODE="${4:-ok}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cleanup() { kill "$SRV" "$MDNS" 2>/dev/null; }
 trap cleanup EXIT
-python3 "$HERE/fake_portal_server.py" "$PORT" "$MODE" & SRV=$!
+FAKE_CODE="$CODE" python3 "$HERE/fake_portal_server.py" "$PORT" "$MODE" & SRV=$!
 avahi-publish-service "FakePortal" _emberprovision._tcp "$PORT" \
   "node=fakeportal" "code=$CODE" "ble=$BLE" & MDNS=$!
 wait

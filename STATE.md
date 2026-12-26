@@ -122,6 +122,15 @@ live provision -> Portal POST rehearsal.
   NVS wiped clean of the control pairing). Fake stopped, live receiver
   confirmed up. Staged for the live provision -> POST rehearsal.
 
+## Live rehearsal round 1 (Dec 25): POST 400, root-caused
+
+Phone -> BOOT -> wifi_scan -> provision_v2 -> Wi-Fi join -> mDNS resolve
+ok -> POST -> 400, twice identically. Decompiled receiver shows why: it
+wants `{code, pair: {token_type: device, access_token, refresh_token,
+...}}` and our body was flat (no `pair` object). 403 = bad code, 400 =
+bad pair. Fix: nested body + `node_id` key; fake now mirrors the real
+contract (code check + nested validation).
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).

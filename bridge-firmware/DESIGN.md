@@ -8,12 +8,15 @@ is carried over except the architecture and this receiver contract.
 
 - Portal advertises `_emberprovision._tcp`, TXT keys `node`, `code`, `ble`.
 - Bridge resolves it over mDNS after joining kitchen Wi-Fi.
-- `POST /provision`, JSON body with keys: `code` (one-time, from TXT),
-  `node` (bridge node id), `access_token`, `refresh_token`, `api_url`,
-  `api_url_v2`, `noise_host`, `token_type`. (`username` forwarded if present.)
-- Verified live: `GET /` -> 404, `GET /provision` -> 404, `POST /provision`
-  with empty body -> 400. All bodies are 12-byte `{"ok":false}` shapes.
-- On success the receiver dies; the Portal comes online with the tokens.
+- `POST /provision`, JSON body: `code` (one-time, from TXT) top-level,
+  tokens nested under `pair`: `token_type` ("device", required),
+  `access_token` + `refresh_token` (required, non-empty), `node_id`,
+  `api_url`, `api_url_v2`, `noise_host` (optional). Flat bodies get 400.
+- Verified live: `GET /` -> 404, `GET /provision` -> 404, empty POST -> 400,
+  wrong/missing code -> 403 + 1 s delay, right code + bad pair -> 400.
+  All error bodies are 12-byte `{"ok":false}` shapes.
+- On success the receiver stores the pair, dies, and the Portal comes
+  online with the tokens.
 
 ## Firmware deltas vs stock (minimal set)
 

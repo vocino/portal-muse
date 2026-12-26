@@ -24,6 +24,8 @@ bool bridge_tokens_valid(const char *access_token, const char *refresh_token) {
 /* provision_v2 device-token flow always carries token_type "device" (the
  * receivers require exactly that), and stock ble_server does not forward the
  * field, so the bridge states it rather than threading a new arg through. */
+/* Receiver schema (from the installed app): code is top-level, tokens live
+ * under "pair", and the node key is "node_id". Flat bodies get 400. */
 static cJSON *build_body(const bridge_portal_t *portal,
                          const char *access_token,
                          const char *refresh_token,
@@ -31,21 +33,26 @@ static cJSON *build_body(const bridge_portal_t *portal,
                          const char *api_url,
                          const char *api_url_v2,
                          const char *noise_host) {
+    (void)username;  /* not in the receiver schema */
     cJSON *root = cJSON_CreateObject();
-    if (!root) return NULL;
+    cJSON *pair = cJSON_CreateObject();
+    if (!root || !pair) {
+        cJSON_Delete(root);
+        cJSON_Delete(pair);
+        return NULL;
+    }
     cJSON_AddStringToObject(root, "code", portal->code);
-    cJSON_AddStringToObject(root, "node", identity_node_id());
-    cJSON_AddStringToObject(root, "access_token", access_token);
-    cJSON_AddStringToObject(root, "refresh_token", refresh_token);
-    cJSON_AddStringToObject(root, "token_type", "device");
-    if (username && *username)
-        cJSON_AddStringToObject(root, "username", username);
+    cJSON_AddItemToObject(root, "pair", pair);
+    cJSON_AddStringToObject(pair, "token_type", "device");
+    cJSON_AddStringToObject(pair, "access_token", access_token);
+    cJSON_AddStringToObject(pair, "refresh_token", refresh_token);
+    cJSON_AddStringToObject(pair, "node_id", identity_node_id());
     if (api_url && *api_url)
-        cJSON_AddStringToObject(root, "api_url", api_url);
+        cJSON_AddStringToObject(pair, "api_url", api_url);
     if (api_url_v2 && *api_url_v2)
-        cJSON_AddStringToObject(root, "api_url_v2", api_url_v2);
+        cJSON_AddStringToObject(pair, "api_url_v2", api_url_v2);
     if (noise_host && *noise_host)
-        cJSON_AddStringToObject(root, "noise_host", noise_host);
+        cJSON_AddStringToObject(pair, "noise_host", noise_host);
     return root;
 }
 
