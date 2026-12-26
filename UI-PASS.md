@@ -31,7 +31,8 @@ FIRST, or "still green" is hollow.
 - [x] S01 Ambient day: true/warm black, Ember ~55% rail, clock ~96px,
       one suggestion max, timer/task pills.
       DONE: `ember-app/evidence/fresh-ambient-2.png`.
-- [ ] S02 Ambient night: ~15% dim, clock readable, sleep feel.
+- [x] S02 Ambient night: ~15% dim, clock readable, sleep feel.
+      DONE: `ember-app/evidence/state-night-1.png`.
 - [x] S03 Listening: lean-in, LISTENING pill, live level, partial
       transcript, stage dims.
       DONE: `ember-app/evidence/state-listening-4.png`. Mic live (room rms
@@ -52,14 +53,23 @@ FIRST, or "still green" is hollow.
 - [ ] S09 Recipe: hero title, takeaway, ingredient table (tabular,
       72px check rows), current step 36px + next preview, inline timer.
 - [ ] S10 List / facts / score: hero + 3-5 key-values, source line.
-- [ ] S11 Mic muted: soft red, plain words, stove-legible.
-- [ ] S12 Recording: full-width yellow #FFD21F banner (>= 96px), LIVE +
+- [x] S11 Mic muted: soft red, plain words, stove-legible.
+      DONE: `ember-app/evidence/state-muted-1.png` (dark-red orb, red pill).
+- [x] S12 Recording: full-width yellow #FFD21F banner (>= 96px), LIVE +
       counting timer + Pause, chime, mute/camera mirrored. Yellow
       reserved for recording only.
-- [ ] S13 Wi-Fi lost: queued pill, plain copy, recovery path.
-- [ ] S14 Updating: progress bar, Ember present, honest estimate.
-- [ ] S15 Error/blocked: puzzled pose, plain-language card, ONE
+      DONE: `ember-app/evidence/state-recording-2.png` (LIVE + counting
+      timer + Pause, MIC + CAMERA, rail pills) + `-paused.png` (Pause
+      toggles live, log-verified). Chimes still sound-design debt.
+- [x] S13 Wi-Fi lost: queued pill, plain copy, recovery path.
+      DONE: `ember-app/evidence/state-offline-1.png` (OFFLINE pill,
+      2 waiting, live Try again).
+- [x] S14 Updating: progress bar, Ember present, honest estimate.
+      DONE: `ember-app/evidence/state-updating-1.png` (35% bar).
+- [x] S15 Error/blocked: puzzled pose, plain-language card, ONE
       primary recovery action. Never a dead end.
+      DONE: `ember-app/evidence/state-error-1.png` + recovery tap
+      proven live (`state-recovery-tapped.png`, log-verified).
 
 ## Motion (measured on this hardware, smooth or bug)
 
