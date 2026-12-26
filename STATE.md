@@ -42,6 +42,30 @@ imported; rebuilding from the stock Gadget SDK on this machine.
   Bridge hook: after Wi-Fi join, resolve Portal via mDNS and POST tokens
   with the one-time code instead of opening the VM session.
 
+## portal-muse reference (wobsoriano, cloned to evidence/, Dec 25)
+
+Independent Muse-on-Portal project. Confirms our premise and bounds the
+solution space:
+
+- Root cause of no-BLE for apps verified on OUR Portal: it declares
+  `android.hardware.bluetooth` but NOT `android.hardware.bluetooth_le`.
+- They pair the Portal directly via `DirectGatt`: bind the exported
+  `com.android.bluetooth` GattService and speak IBluetoothGatt by hand
+  (API 28 transaction codes, no reflection). Fallback if the bridge path
+  ever proves impossible — but it needs app-side code we would have to
+  write from scratch (no Ember source on this machine), so bridge stays
+  the primary path.
+- Cross-validated wire facts (both stock SDK and this port agree):
+  service/RX/TX UUIDs, adv = UUID + mfg 0xFFFF + 1 flag byte with name in
+  scan response, NO mgcommands/wifi_auth in device_info, node
+  `homelink-XXXXXX`. Old bridge differed on all three of mfg flag (0x02),
+  node prefix (gadget-), and extra device_info fields.
+- Policy flavors differ by SDK: ESP32 = confirm_press (device button),
+  Linux/port = confirm_app (approve in app). Stock control tests
+  confirm_press; confirm_app would skip the BOOT press if the app offers it.
+- Reusable later: Vosk wake rule + wakeeval scoring, Noise/voice Kotlin
+  port, byte-for-byte pairing test vectors.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
