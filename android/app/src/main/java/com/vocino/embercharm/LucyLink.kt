@@ -390,8 +390,13 @@ class LucyLink {
                 Log.w(TAG, "lucy speaker: no buffer size at 24k")
                 return@Thread
             }
+            // Replies play as media, not voice-comm: one slider, one
+            // loudness curve for replies, TTS, and chimes. Voice-comm
+            // would buy platform AEC only under MODE_IN_COMMUNICATION,
+            // which we don't set — half-duplex gates the mic instead.
+            // Revisit if full-duplex barge-in ever needs real AEC.
             val attributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
             val format = AudioFormat.Builder()

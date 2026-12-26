@@ -1517,22 +1517,22 @@ class MainActivity : Activity() {
                 setState(VoiceState.SPEAKING, caption = "…", speakAloud = false)
             event["speaking"] == false ->
                 if (inCall) setState(VoiceState.LISTENING, caption = "") else doneFromSpeech()
-            event["suppressed"] == true ->
+            event["suppressed"] == true -> {
+                Log.i(TAG, "lucy: server suppressed the input")
                 if (state == VoiceState.LISTENING) {
                     findViewById<TextView>(R.id.partialCaption).text = "Didn't catch that."
                 }
+            }
             event["flush_playback"] == true || event.containsKey("flushed") ->
                 lucy?.flushSpeaker()
             event["call"] == "active" -> {
                 inCall = true
-                setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL)
                 Log.i(TAG, "lucy call active (video=${event["video"]})")
                 if (event["video"] == true) showVideoOverlay()
                 setState(VoiceState.LISTENING, caption = "")
             }
             event["call"] == "ended" -> {
                 inCall = false
-                setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
                 lucy?.flushSpeaker()
                 hideVideoOverlay()
                 Log.i(TAG, "lucy call ended: ${event["reason"]}")
@@ -1540,7 +1540,6 @@ class MainActivity : Activity() {
             }
             event["call"] == "failed" -> {
                 inCall = false
-                setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
                 Log.w(TAG, "lucy call failed: ${event["error"]}")
                 setState(VoiceState.ERROR, title = "Couldn't reach Lucy.",
                     body = event["error"]?.toString().orEmpty(), action = "Try again")

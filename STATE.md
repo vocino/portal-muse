@@ -414,6 +414,21 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
 - Reference: Kei runs Meta's hey_muse.pte MixedNet; ours is Vosk
   since the phrase is Hey Lucy, not Hey Muse.
 
+## Outage over + reply routing (Dec 25, night) — GREEN
+
+- Turns back ~21:44 after ~50 min silent. Lucy replied across
+  calls with thread memory ("Mango too... fruit basket"). No
+  suppression events seen; cause stays server-side unknown.
+- V: replies much louder than TTS, slider didn't touch them.
+  Cause: replies played on VOICE_CALL (5/18) while the slider
+  drives MUSIC (3/18); digital levels match (reply rms ~2000).
+- Fix: replies route USAGE_MEDIA (one slider, one curve); the
+  call-based stream switching is reverted. Verified in-call:
+  keys move MUSIC 3->1, voice untouched, reply played (184
+  speaker writes, mango caption). V judges loudness by ear.
+- Daemon now logs reply peak/rms/s + input suppressions; app
+  logs suppressions too. 27/27 daemon tests green.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).

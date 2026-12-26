@@ -20,6 +20,7 @@ import asyncio
 import json
 import logging
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -57,6 +58,9 @@ class PortalLink:
         self._spkr_bytes = 0
         self._spkr_written = 0   # bytes handed to write(), ever
         self._spkr_acked = 0     # bytes the Portal confirms played
+        self._spkr_peak = 0      # loudest reply sample, ever
+        self._spkr_sum_sq = 0    # reply energy accumulator
+        self._spkr_samples = 0   # reply samples measured
         self._video: asyncio.Queue = asyncio.Queue(maxsize=VIDEO_QUEUE_UNITS)
         self._json: asyncio.Queue = asyncio.Queue(maxsize=64)
         self._send_lock = asyncio.Lock()
@@ -257,7 +261,21 @@ class PortalLink:
         self._spkr.append(pcm)
         self._spkr_bytes += len(pcm)
         self._spkr_written += len(pcm)
+        for (sample,) in struct.iter_unpack("<h", pcm):
+            magnitude = abs(sample)
+            if magnitude > self._spkr_peak:
+                self._spkr_peak = magnitude
+            self._spkr_sum_sq += magnitude * magnitude
+            self._spkr_samples += 1
         return self._spkr_written - self._spkr_acked
+
+    @property
+    def speaker_levels(self) -> tuple[int, float]:
+        """Reply (peak, rms) so far; rms 0 with no samples yet."""
+        if not self._spkr_samples:
+            return 0, 0.0
+        return (self._spkr_peak,
+                (self._spkr_sum_sq / self._spkr_samples) ** 0.5)
 
     def flush(self) -> int:
         """Discard unsent reply PCM. The Portal drops its own buffer on the
@@ -547,6 +565,7 @@ class Daemon:
         elif name == "PlaybackFlushed":
             link.send_json({"flushed": list(event.response_ids)})
         elif name == "InputSuppressed":
+            log.info("call %d: server suppressed the input", call_id)
             link.send_json({"suppressed": True})
         elif name == "AudioChunk":
             pass  # playback flows through write(); the event is accounting
@@ -643,6 +662,10 @@ class Daemon:
                          "portal dropped %d units",
                          call_id, call.video_frames, call.video_size,
                          call.video_stopped, link.video_dropped)
+            peak, rms = link.speaker_levels
+            if link._spkr_written:
+                log.info("call %d: reply peak %d rms %.0f over %.1f s",
+                         call_id, peak, rms, link._spkr_written / 2 / 24000)
             log.info("call %d ended: %s", call_id, reason)
             link.send_json({"call": "ended", "reason": str(reason)[:200]})
 

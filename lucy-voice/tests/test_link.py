@@ -51,6 +51,15 @@ class LinkTest(unittest.IsolatedAsyncioTestCase):
             pass
         return frames
 
+    async def test_speaker_levels_track_replies(self):
+        self.assertEqual(self.link.speaker_levels, (0, 0.0))
+        import struct
+        pcm = struct.pack("<4h", 0, 1000, -2000, 500)
+        self.link.write(pcm)
+        peak, rms = self.link.speaker_levels
+        self.assertEqual(peak, 2000)
+        self.assertAlmostEqual(rms, (5250000 / 4) ** 0.5, places=1)
+
     def send(self, frame_type, payload):
         self.writer.write(protocol.encode(frame_type, payload))
 
