@@ -10,3 +10,8 @@ evidence/
 sdk-token.*
 local-config/
 bridge-gadget/
+# Android module (folded from android/.gitignore).
+local.properties
+*.iml
+.idea/
+.gradle/

@@ -22,7 +22,7 @@ pairing is proven green; voice, captions, wake, and recovery are NOT
 green yet (colon-gate blocker, see STATE.md). They must go green
 FIRST, or "still green" is hollow.
 
-- [x] G0 Fresh `~/Code/ember-app` scaffolds, builds, installs (old source dropped per user call).
+- [x] G0 Fresh `android/` module scaffolds, builds, installs (old source dropped per user call).
 - [ ] G1 Colon-gate fix in, tap-to-talk call proves refresh + VMs.
 - [ ] G2 Voice both directions + captions + six-foot wake on hardware.
 - [ ] G3 Breakage suite green (Wi-Fi drop, reboot, unplug, bad token).

@@ -4,7 +4,7 @@ Bar: would this feel at home next to a Charm. Every screen below was
 built, installed on the actual Portal (first-gen aloha, 1280x800),
 screenshotted there, and eyeballed. No mockups, no emulator.
 
-App: fresh `~/Code/ember-app` (`com.vocino.embercharm`), side by side
+App: fresh `android/` module (`com.vocino.embercharm`), side by side
 with the untouched old kiosk. Framework views, no AndroidX, minSdk 28.
 
 ## The set (all under `android/evidence/`, local-only; the curated
