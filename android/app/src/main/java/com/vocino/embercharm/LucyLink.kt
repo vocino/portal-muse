@@ -54,6 +54,9 @@ class LucyLink {
     private val sendLock = Any()
 
     @Volatile
+    private var backoffMs = 1000L
+
+    @Volatile
     private var track: AudioTrack? = null
 
     // Played-byte accounting for the daemon's half-duplex gate.
@@ -91,18 +94,17 @@ class LucyLink {
     // ---------- connection ----------
 
     private fun connectLoop() {
-        var backoffMs = 1000L
         while (running.get()) {
             try {
                 val s = Socket()
                 s.tcpNoDelay = true
                 s.connect(InetSocketAddress("127.0.0.1", LINK_PORT), 3000)
                 sock = s
-                backoffMs = 1000L
-                Log.i(TAG, "lucy linked over usb")
+                Log.i(TAG, "lucy tcp up; waiting for daemon hello")
                 onLinked?.invoke(true)
-                startMic()
-                startSpeaker()
+                // Audio starts on the daemon's hello, not on TCP connect:
+                // a dead reverse accepts-then-EOFs, and the mic must not
+                // churn against that.
                 readLoop(DataInputStream(s.getInputStream()))
             } catch (e: InterruptedException) {
                 break
@@ -139,7 +141,16 @@ class LucyLink {
             when (type) {
                 SPKR_DOWN -> speakerQueue.offer(payload)
                 VIDEO_DOWN -> onEvent?.invoke(mapOf("video_bytes" to payload.size))
-                JSON_DOWN -> decodeJson(payload)?.let { onEvent?.invoke(it) }
+                JSON_DOWN -> decodeJson(payload)?.let {
+                    if (it["hello"] == "lucyd") {
+                        Log.i(TAG, "lucy hello from daemon; starting audio")
+                        backoffMs = 1000L
+                        startMic()
+                        startSpeaker()
+                    } else {
+                        onEvent?.invoke(it)
+                    }
+                }
                 PING -> sendFrame(PONG, payload)
                 else -> Log.i(TAG, "lucy skips frame type $type")
             }
@@ -283,16 +294,21 @@ class LucyLink {
     private fun startMic() {
         if (mic?.isAlive == true) return
         mic = Thread({
+            // The Portal's HAL speaks 16 kHz; a 24 kHz recorder initializes
+            // but never delivers. Capture native, upsample to the link's
+            // 24 kHz by linear interpolation (precedent: the SDK's own
+            // 24<->48 kHz adapters). Non-blocking reads: a starved
+            // recorder must report, never hang the thread.
             val minBuf = AudioRecord.getMinBufferSize(
-                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBuf <= 0) {
-                Log.w(TAG, "lucy mic: no buffer size at 24k")
+                Log.w(TAG, "lucy mic: no buffer size at 16k")
                 return@Thread
             }
             val rec = try {
                 AudioRecord(
-                    MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
+                    MediaRecorder.AudioSource.MIC, MIC_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                     minBuf * 2,
                 )
@@ -301,21 +317,41 @@ class LucyLink {
                 return@Thread
             }
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                Log.w(TAG, "lucy mic not initialized at 24k")
+                Log.w(TAG, "lucy mic not initialized at 16k")
                 rec.release()
                 return@Thread
             }
-            Log.i(TAG, "lucy mic streaming 24k mono (minBuf $minBuf)")
+            Log.i(TAG, "lucy mic streaming 16k native, upsampling to 24k (minBuf $minBuf)")
             onMicActive?.invoke(true)
-            val buf = ShortArray(FRAME_SAMPLES * 2)
-            val bytes = ByteArray(FRAME_SAMPLES * 4)
+            val buf = ShortArray(1024)
+            val acc = ShortArray(MIC_FRAME * 4)
+            var accLen = 0
+            val bytes = ByteArray(FRAME_BYTES)
             val silence = ByteArray(FRAME_BYTES)
             var smooth = 0f
+            var starvedAt = 0L
+            var logAt = 0L
+            var sent = 0L
             try {
                 rec.startRecording()
+                Log.i(TAG, "lucy mic recording")
                 while (running.get() && linked && !Thread.currentThread().isInterrupted) {
-                    val n = rec.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING)
-                    if (n <= 0) continue
+                    val n = rec.read(buf, 0, buf.size, AudioRecord.READ_NON_BLOCKING)
+                    if (n <= 0) {
+                        val now = System.currentTimeMillis()
+                        if (starvedAt == 0L) starvedAt = now
+                        if (now - starvedAt > 5000 && now - logAt > 1000) {
+                            logAt = now
+                            Log.w(TAG, "lucy mic starved %.0fs (contended?)".format((now - starvedAt) / 1000f))
+                        }
+                        try {
+                            Thread.sleep(10)
+                        } catch (ie: InterruptedException) {
+                            break
+                        }
+                        continue
+                    }
+                    starvedAt = 0L
                     var sum = 0.0
                     for (i in 0 until n) sum += buf[i] * buf[i].toDouble()
                     val rms = sqrt(sum / n).toFloat()
@@ -325,18 +361,20 @@ class LucyLink {
                         sendFrame(MIC_UP, silence)
                         continue
                     }
-                    // Little-endian PCM16, whole 40 ms frames only.
-                    var shorts = n - (n % FRAME_SAMPLES)
                     var off = 0
-                    while (shorts >= FRAME_SAMPLES) {
-                        for (i in 0 until FRAME_SAMPLES) {
-                            val v = buf[off + i].toInt()
-                            bytes[i * 2] = (v and 0xFF).toByte()
-                            bytes[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+                    while (off < n) {
+                        val take = minOf(n - off, acc.size - accLen)
+                        System.arraycopy(buf, off, acc, accLen, take)
+                        accLen += take
+                        off += take
+                        while (accLen >= MIC_FRAME) {
+                            upsample16to24(acc, bytes)
+                            sendFrame(MIC_UP, bytes.copyOf(FRAME_BYTES))
+                            sent++
+                            val left = accLen - MIC_FRAME
+                            System.arraycopy(acc, MIC_FRAME, acc, 0, left)
+                            accLen = left
                         }
-                        sendFrame(MIC_UP, bytes.copyOf(FRAME_BYTES))
-                        off += FRAME_SAMPLES
-                        shorts -= FRAME_SAMPLES
                     }
                 }
             } catch (e: InterruptedException) {
@@ -345,6 +383,7 @@ class LucyLink {
                 Log.w(TAG, "lucy mic ended: ${e.javaClass.simpleName}")
             } finally {
                 onMicActive?.invoke(false)
+                Log.i(TAG, "lucy mic stopped ($sent frames sent)")
                 try {
                     rec.stop()
                 } catch (ignored: Exception) {
@@ -352,6 +391,28 @@ class LucyLink {
                 rec.release()
             }
         }, "lucy-mic").also { it.start() }
+    }
+
+    /**
+     * 640 native samples in [src] to 960 link samples out, little-endian.
+     * Every third output sample lands exactly on an input; the rest are
+     * the linear blend of their neighbors.
+     */
+    private fun upsample16to24(src: ShortArray, out: ByteArray) {
+        var si = 0
+        var frac = 0 // thirds of the way from src[si] to src[si+1]
+        for (oi in 0 until FRAME_SAMPLES) {
+            val a = src[si].toInt()
+            val b = src[(si + 1).coerceAtMost(MIC_FRAME - 1)].toInt()
+            val v = (a * (3 - frac) + b * frac + 1) / 3
+            out[oi * 2] = (v and 0xFF).toByte()
+            out[oi * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+            frac += 2
+            if (frac >= 3) {
+                frac -= 3
+                si++
+            }
+        }
     }
 
     // ---------- speaker ----------
@@ -399,6 +460,7 @@ class LucyLink {
             }
             track = t
             Log.i(TAG, "lucy speaker live 24k mono (minBuf $minBuf)")
+            var teleAt = 0L
             try {
                 t.play()
                 while (running.get() && linked && !Thread.currentThread().isInterrupted) {
@@ -419,6 +481,20 @@ class LucyLink {
                             sendAck()
                         } catch (ignored: Exception) {
                         }
+                    }
+                    if (now - teleAt > 5000) {
+                        teleAt = now
+                        val head = try {
+                            t.playbackHeadPosition
+                        } catch (e: Exception) {
+                            -1
+                        }
+                        val under = try {
+                            t.underrunCount
+                        } catch (e: Exception) {
+                            -1
+                        }
+                        Log.i(TAG, "lucy speaker: written=$writtenTotal head=$head underruns=$under")
                     }
                 }
             } catch (e: InterruptedException) {
@@ -467,6 +543,8 @@ class LucyLink {
         const val SAMPLE_RATE = 24000
         const val FRAME_SAMPLES = 960
         const val FRAME_BYTES = FRAME_SAMPLES * 2
+        const val MIC_RATE = 16000
+        const val MIC_FRAME = 640
         const val MIC_UP = 0x01
         const val SPKR_DOWN = 0x02
         const val VIDEO_DOWN = 0x03
