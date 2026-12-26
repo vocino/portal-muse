@@ -10,7 +10,26 @@
  #include "ota.h"
  #include "link_pairing.h"
  #include "bug_report.h"
-@@ -1171,6 +1174,7 @@
+@@ -690,6 +693,18 @@
+     esp_restart();
+ }
+ 
++#if CONFIG_HOMEHUB_BRIDGE_MODE
++/* After a successful delivery the bridge's job is done: reboot into a clean
++ * advertising state (setup is never marked complete) so a retry or the next
++ * pairing starts fresh with no replug. */
++static void bridge_restart_task(void *arg) {
++    (void)arg;
++    vTaskDelay(pdMS_TO_TICKS(3000));  /* auth_ok + disconnect grace */
++    stack_monitor_record(NULL);
++    esp_restart();
++}
++#endif
++
+ // On boards with the full UI, display and audio leave too little internal RAM
+ // to hold BLE, Wi-Fi and a TLS handshake at once (the S3's esp-aes DMA buffers fail even
+ // with PSRAM). Pairing ends once the credentials are saved, and the device
+@@ -1171,6 +1186,7 @@
      ui_set_wifi(ssid);
      ui_set_status("wifi_connected");
      led_status_set_state(LED_STATE_WIFI_CONNECTED);
@@ -18,7 +37,7 @@
      remember_joined_wifi(ssid, password);
      persist_connected_wifi_channel();
      config_erase_key("vm_url");
-@@ -1189,21 +1193,42 @@
+@@ -1189,21 +1205,42 @@
      }
      vm_api_set_base_url(api_url_v2);
      noise_ctrl_set_host(noise_host);
@@ -62,16 +81,19 @@
      setup_stage_set("vm");
      if (!connect_preferred_vm_with_gate_held(session_generation)) {
          setup_fail_for_session("vm", "auth_failed", session_generation);
-@@ -1217,10 +1242,19 @@
+@@ -1217,10 +1254,22 @@
      if (!require_provisioning_pairing_session(session_generation)) goto done;
      ui_set_status("auth_ok");
      led_status_set_state(LED_STATE_AUTH_OK);
 +#if CONFIG_HOMEHUB_BRIDGE_MODE
-+    /* Bridge holds no pairing state: stop BLE without marking setup complete,
-+     * so a reboot re-advertises for the next pairing. */
++    /* Bridge holds no pairing state: stop BLE, then reboot into a clean
++     * advertising state so a retry needs no replug. */
 +    ESP_LOGI(TAG, "bridge delivery done; stopping BLE");
 +    if (xTaskCreate(shutdown_ble_task, "ble_stop", 4096, NULL, 4, NULL) != pdPASS) {
 +        ble_server_full_shutdown();
++    }
++    if (xTaskCreate(bridge_restart_task, "bridge_rst", 2048, NULL, 3, NULL) != pdPASS) {
++        ESP_LOGW(TAG, "bridge restart task failed; idling until replug");
 +    }
 +#else
      if (!complete_setup_and_stop_ble("provision", session_generation)) {

@@ -70,6 +70,13 @@ bool bridge_deliver_to_portal(const char *access_token,
         ESP_LOGW(TAG, "portal not found on LAN");
         return false;
     }
+    /* The Portal names the bridge it is waiting for; refuse to deliver into
+     * a pairing meant for a different board. Missing TXT = old advert. */
+    if (portal.ble[0] && strcmp(portal.ble, identity_ble_name()) != 0) {
+        ESP_LOGW(TAG, "portal expects a different bridge; not delivering");
+        mbedtls_platform_zeroize(&portal, sizeof(portal));
+        return false;
+    }
 
     char url[64];
     snprintf(url, sizeof(url), "http://%s:%u/provision", portal.ip, portal.port);

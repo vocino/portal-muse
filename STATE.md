@@ -29,7 +29,9 @@ imported; rebuilding from the stock Gadget SDK on this machine.
   (company 0xFFFF + 1 paired-flag byte). Scan response: complete name only.
   This split is how stock fits the 31-byte legacy limit.
 - GATT service `7fdd3d1c-…`, RX `4d593029-…`, TX `d75dc4ca-…`
-  (full UUIDs in SDK `main/ble_server.c`).
+  (full UUIDs in SDK `main/ble_server.c`). Chunk framing identical in both
+  references: magic 0xFE + index + count, 160 B max packet, 8192 B max
+  message, 50 ms stagger between packets.
 - `device_info` = type, node_id (`homelink-XXXXXX`, MAC-derived), version,
   device_id, mac, model `hatch_link`, pairing_protocol 5,
   pairing_auth, pairing_auth_epoch, pairing_policy `confirm_press`, build_sha.
