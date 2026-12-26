@@ -116,17 +116,36 @@ FIRST, or "still green" is hollow.
 
 ## Pairing walkthrough (rehearsed on Lucy first)
 
-- [ ] P1 Wake: Ember waves, "Ready when you are," LARGE pairing code,
+- [x] P1 Wake: Ember waves, "Ready when you are," LARGE pairing code,
       "Open the Muse app, tap Add Device, choose Portal Ember."
-- [ ] P2 Account preview (Ember by name + face) before approval.
-- [ ] P3 Bluetooth code match on both screens, big Confirm.
-- [ ] P4 Wi-Fi via phone only; update progress honest + resumable.
-- [ ] P5 Privacy demo: mic-mute flip + yellow banner shown once.
-- [ ] P6 "Connected to Ember": avatar + voice arrive, name headline.
-- [ ] P7 60-second tour: Hey Ember, tap mute, swipe history, timers.
-- [ ] P8 First conversation: greeting + 3 starter cards (dinner,
+      DONE: `ember-app/evidence/pair-wake-1.png` (grouped 96sp code,
+      wave placeholder logged).
+- [x] P2 Account preview (Ember by name + face) before approval.
+      DONE: `ember-app/evidence/pair-account-1.png` (Pairing-as
+      headline + Yes/Not-me, both chained).
+- [x] P3 Bluetooth code match on both screens, big Confirm.
+      DONE: `ember-app/evidence/pair-confirm-1.png`; Confirm tap
+      advances to wifi (`pair-chain-wifi.png`, log-verified).
+- [x] P4 Wi-Fi via phone only; update progress honest + resumable.
+      DONE: `ember-app/evidence/pair-wifi-1.png` (estimate +
+      resumable note + 40% bar).
+- [x] P5 Privacy demo: mic-mute flip + yellow banner shown once.
+      DONE: `ember-app/evidence/pair-privacy-1.png` +
+      `pair-banner-flash.png` (real banner, 3 s, auto-hides).
+- [x] P6 "Connected to Ember": avatar + voice arrive, name headline.
+      DONE: `ember-app/evidence/pair-connected-1.png`, reached by
+      tapping Got it (log-verified chain).
+- [x] P7 60-second tour: Hey Ember, tap mute, swipe history, timers.
+      DONE: `ember-app/evidence/pair-tour-1.png` + `-4.png`; Next
+      walked 1-4 + Finish to DONE (all log-verified).
+- [x] P8 First conversation: greeting + 3 starter cards (dinner,
       briefing, timer).
-- [ ] P9 Every failure named with on-screen recovery. No dead ends.
+      DONE: `ember-app/evidence/pair-starters-1.png`; dinner tap
+      starts the flow (log-verified).
+- [x] P9 Every failure named with on-screen recovery. No dead ends.
+      DONE: `pair-fail-pairing/find/wifi/account.png` (each: plain
+      cause + one recovery); Start-over tap returns to account
+      (log-verified).
 
 ## Sequencing
 
