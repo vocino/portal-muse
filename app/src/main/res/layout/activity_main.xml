@@ -19,13 +19,26 @@
         <com.vocino.embercharm.EmberOrbView
             android:id="@+id/orb"
             android:layout_width="264dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_height="400dp" />
+
+        <TextView
+            android:id="@+id/partialCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:maxLines="2"
+            android:minHeight="70dp"
+            android:textColor="@color/cream"
+            android:textSize="28sp"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:lineSpacingMultiplier="1.25"
             android:text="Ember"
             android:textColor="@color/cream"
             android:textSize="44sp" />
@@ -43,34 +56,77 @@
             android:text="IDLE"
             android:textColor="@color/secondary"
             android:textSize="22sp" />
+
+        <com.vocino.embercharm.LevelBarView
+            android:id="@+id/levelBar"
+            android:layout_width="264dp"
+            android:layout_height="8dp"
+            android:layout_marginTop="24dp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Center card stage -->
-    <LinearLayout
+    <FrameLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="600"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="48dp">
+        android:layout_weight="600">
 
-        <TextView
-            android:id="@+id/greeting"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <LinearLayout
+            android:id="@+id/stage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:gravity="center"
-            android:textColor="@color/cream"
-            android:textSize="36sp" />
+            android:orientation="vertical"
+            android:padding="48dp">
 
-        <TextView
-            android:id="@+id/suggestion"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center"
-            android:textColor="@color/secondary"
-            android:textSize="30sp" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/stageTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/cream"
+                android:textSize="36sp" />
+
+            <TextView
+                android:id="@+id/stageBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/secondary"
+                android:textSize="30sp" />
+
+            <TextView
+                android:id="@+id/stageSteps"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/secondary"
+                android:textSize="30sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/doneStamp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:textColor="@color/secondary"
+                android:textSize="24sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/stageDim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#CC0A0908"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- Right ambient rail -->
     <LinearLayout
@@ -86,6 +142,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
+            android:lineSpacingMultiplier="1.25"
             android:textColor="@color/cream"
             android:textSize="96sp" />
 
@@ -94,6 +151,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:lineSpacingMultiplier="1.25"
+            android:singleLine="true"
             android:textColor="@color/secondary"
             android:textSize="24sp" />
 

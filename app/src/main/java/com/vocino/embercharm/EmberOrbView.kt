@@ -1,6 +1,5 @@
 package com.vocino.embercharm
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -8,7 +7,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.LinearInterpolator
+import kotlin.math.sin
 
 /** Placeholder Ember: a warm breathing orb until character art lands. */
 class EmberOrbView @JvmOverloads constructor(
@@ -16,44 +15,84 @@ class EmberOrbView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var breath = 0f
+    enum class Mode {
+        IDLE, LISTENING, THINKING, SPEAKING
+    }
 
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val core = 0xFFFFC890.toInt()
     private val mid = 0xFFB25A1E.toInt()
 
-    private val breathAnim = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
-        duration = 4000
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener {
-            breath = it.animatedValue as Float
-            invalidate()
-        }
+    var mode: Mode = Mode.IDLE
+
+    /** 0..1 live voice level (mic in LISTENING; TTS swell in SPEAKING). */
+    @Volatile
+    var voiceLevel: Float = 0f
+
+    private var celebrateAt = 0L
+    private val startAt = System.currentTimeMillis()
+
+    /** Celebrate beat: a ~900 ms pop that eases back. */
+    fun celebrate() {
+        celebrateAt = System.currentTimeMillis()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        breathAnim.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        breathAnim.cancel()
-        super.onDetachedFromWindow()
+        postInvalidateOnAnimation()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val now = System.currentTimeMillis()
+        val t = (now - startAt) / 1000f
+
+        val period = when (mode) {
+            Mode.IDLE -> 4f
+            Mode.LISTENING -> 2.5f
+            Mode.THINKING -> 2f
+            Mode.SPEAKING -> 3f
+        }
+        val phase = t * (Math.PI * 2 / period).toFloat()
+        val breath = sin(phase)
+
+        var scale = 1f + 0.02f * breath
+        var glow = 0.45f
+        when (mode) {
+            Mode.LISTENING -> {
+                scale += 0.06f // lean in
+                glow += 0.25f * voiceLevel
+            }
+            Mode.THINKING -> {
+                scale += 0.01f * sin(phase * 0.5f) // slow pulse
+            }
+            Mode.SPEAKING -> {
+                // SIMULATED cadence until TTS level exists; mic must not
+                // drive her voice visuals.
+                val swell = 0.5f + 0.5f * sin(t * (Math.PI * 2 / 1.2f).toFloat())
+                glow += 0.35f * swell
+                scale += 0.03f * swell
+            }
+            Mode.IDLE -> {}
+        }
+        val sincePop = (now - celebrateAt) / 900f
+        if (sincePop in 0f..1f) {
+            scale += 0.15f * sin(sincePop * Math.PI.toFloat())
+        }
+
         val cx = width / 2f
         val cy = height / 2f
         val base = 0.5f * minOf(width, height)
-        val radius = base * (1f + 0.02f * kotlin.math.sin(breath))
+        val radius = base * scale
+        val stops = floatArrayOf(0f, glow.coerceIn(0.2f, 0.9f), 1f)
         paint.shader = RadialGradient(
             cx, cy, radius,
             intArrayOf(core, mid, 0x000A0908),
-            floatArrayOf(0f, 0.45f, 1f),
+            stops,
             Shader.TileMode.CLAMP,
         )
+        paint.alpha = if (mode == Mode.THINKING) (225 + 30 * breath).toInt() else 255
         canvas.drawCircle(cx, cy, radius, paint)
+        postInvalidateOnAnimation()
     }
 }
