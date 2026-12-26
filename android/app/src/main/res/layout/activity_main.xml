@@ -1,0 +1,327 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three zones, 1280x800 reference. Weights keep 360/600/320 proportions.
+     Overlays (night dim, recording banner) float above the zones. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/void_black">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:weightSum="1280">
+
+        <!-- Left avatar rail -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="360"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="48dp">
+
+            <com.vocino.embercharm.EmberOrbView
+                android:id="@+id/orb"
+                android:layout_width="264dp"
+                android:layout_height="400dp" />
+
+            <TextView
+                android:id="@+id/partialCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:maxLines="2"
+                android:minHeight="70dp"
+                android:textColor="@color/cream"
+                android:textSize="28sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:lineSpacingMultiplier="1.25"
+                android:text="Ember"
+                android:textColor="@color/cream"
+                android:textSize="44sp" />
+
+            <TextView
+                android:id="@+id/statePill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/pill_background"
+                android:paddingLeft="24dp"
+                android:paddingTop="12dp"
+                android:paddingRight="24dp"
+                android:paddingBottom="12dp"
+                android:text="IDLE"
+                android:textColor="@color/secondary"
+                android:textSize="22sp" />
+
+            <com.vocino.embercharm.LevelBarView
+                android:id="@+id/levelBar"
+                android:layout_width="264dp"
+                android:layout_height="8dp"
+                android:layout_marginTop="24dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/cameraPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/pill_background"
+                android:paddingLeft="24dp"
+                android:paddingTop="12dp"
+                android:paddingRight="24dp"
+                android:paddingBottom="12dp"
+                android:text="CAMERA"
+                android:textColor="@color/secondary"
+                android:textSize="22sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Center card stage -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="600">
+
+            <LinearLayout
+                android:id="@+id/stage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="48dp">
+
+                <TextView
+                    android:id="@+id/stageTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/cream"
+                    android:textSize="36sp" />
+
+                <TextView
+                    android:id="@+id/pairHero"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="center"
+                    android:textColor="@color/cream"
+                    android:textSize="96sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/stageBody"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/secondary"
+                    android:textSize="30sp" />
+
+                <TextView
+                    android:id="@+id/stageSteps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/secondary"
+                    android:textSize="30sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/doneStamp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:textColor="@color/secondary"
+                    android:textSize="24sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/queuePill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/pill_background"
+                    android:paddingLeft="24dp"
+                    android:paddingTop="12dp"
+                    android:paddingRight="24dp"
+                    android:paddingBottom="12dp"
+                    android:textColor="@color/secondary"
+                    android:textSize="22sp"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/updateProgress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="400dp"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="24dp"
+                    android:progressDrawable="@drawable/progress_bar"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/recoveryButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="96dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/recovery_button"
+                    android:minWidth="280dp"
+                    android:paddingLeft="48dp"
+                    android:paddingRight="48dp"
+                    android:textAllCaps="false"
+                    android:textColor="#0A0908"
+                    android:textSize="30sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/pairSecondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/pill_background"
+                    android:minWidth="240dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/cream"
+                    android:textSize="24sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/cardStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <View
+                android:id="@+id/stageDim"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#CC0A0908"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Right ambient rail -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="320"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="48dp">
+
+            <TextView
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/cream"
+                android:textSize="96sp" />
+
+            <TextView
+                android:id="@+id/date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:lineSpacingMultiplier="1.25"
+                android:singleLine="true"
+                android:textColor="@color/secondary"
+                android:textSize="24sp" />
+
+            <TextView
+                android:id="@+id/timerPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/pill_background"
+                android:paddingLeft="24dp"
+                android:paddingTop="12dp"
+                android:paddingRight="24dp"
+                android:paddingBottom="12dp"
+                android:text="No timers"
+                android:textColor="@color/secondary"
+                android:textSize="22sp" />
+
+            <LinearLayout
+                android:id="@+id/taskList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Night dim: whole screen to ~15%. -->
+    <View
+        android:id="@+id/nightDim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#D90A0908"
+        android:visibility="gone" />
+
+    <!-- Recording banner: full width, yellow reserved for recording only. -->
+    <LinearLayout
+        android:id="@+id/recordingBanner"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:background="@color/recording_yellow"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="48dp"
+        android:paddingRight="48dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="LIVE"
+            android:textColor="#0A0908"
+            android:textSize="36sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/recordingTimer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="24dp"
+            android:fontFeatureSettings="tnum"
+            android:text="00:00"
+            android:textColor="#0A0908"
+            android:textSize="36sp" />
+
+        <TextView
+            android:id="@+id/recordingStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="24dp"
+            android:layout_weight="1"
+            android:text="MIC"
+            android:textColor="#0A0908"
+            android:textSize="30sp" />
+
+        <Button
+            android:id="@+id/recordingPause"
+            android:layout_width="wrap_content"
+            android:layout_height="96dp"
+            android:background="@drawable/pause_pill"
+            android:minWidth="200dp"
+            android:text="Pause"
+            android:textAllCaps="false"
+            android:textColor="@color/cream"
+            android:textSize="30sp" />
+    </LinearLayout>
+</FrameLayout>

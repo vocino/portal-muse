@@ -1,0 +1,991 @@
+package com.vocino.embercharm
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.View
+import android.graphics.Paint
+import android.media.AudioManager
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.media.ToneGenerator
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.sqrt
+
+class MainActivity : Activity() {
+
+    enum class VoiceState {
+        IDLE, LISTENING, THINKING, SPEAKING, DONE,
+        ERROR, MUTED, RECORDING, NIGHT, UPDATING, OFFLINE, PAIRING
+    }
+
+    private val ui = Handler(Looper.getMainLooper())
+    private var state = VoiceState.IDLE
+    private var micThread: Thread? = null
+    private var returnToIdle: Runnable? = null
+    private var demoLevel: Float? = null
+    private var recordStartAt = 0L
+    private var recordPausedAt = 0L
+    private var recordTick: Runnable? = null
+    private var activeCard: String? = null
+    private var timerEndsAt = 0L
+    private var timerRemainingMs = 0L
+    private var timerLabel = ""
+    private var timerPaused = false
+    private var timerTick: Runnable? = null
+    private val tasks = mutableListOf<Pair<String, String>>()
+    private var pairCode = "482916"
+
+    private val clockTick = object : Runnable {
+        override fun run() {
+            tickClock()
+            ui.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        hideSystemBars()
+        wireOrbGestures()
+        renderIdle()
+        tickClock()
+        handleStateIntent(intent)
+    }
+
+    private fun wireOrbGestures() {
+        val orb = findViewById<EmberOrbView>(R.id.orb)
+        val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean {
+                return true
+            }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                Log.i(TAG, "ember tapped")
+                orb.react()
+                return true
+            }
+            override fun onFling(
+                e1: MotionEvent?, e2: MotionEvent,
+                velocityX: Float, velocityY: Float,
+            ): Boolean {
+                Log.i(TAG, "ember tumbled")
+                orb.tumble()
+                return true
+            }
+        })
+        orb.setOnTouchListener { _, event -> taps.onTouchEvent(event) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStateIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        ui.post(clockTick)
+        startMic()
+    }
+
+    override fun onPause() {
+        ui.removeCallbacks(clockTick)
+        stopMic()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
+    }
+
+    // ---------- state lab: adb-driven states for screenshot proof ----------
+    // am start -n com.vocino.embercharm/.MainActivity -e state LISTENING
+    //   [-e caption ...] [-e title ...] [-e body ...] [-e steps ...]
+    // Content extras stand in for future backend strings; the render path
+    // is the same one the backend will call.
+
+    private fun handleStateIntent(intent: Intent?) {
+        val name = intent?.getStringExtra("state") ?: return
+        val next = try {
+            VoiceState.valueOf(name.uppercase(Locale.US))
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "unknown state $name")
+            return
+        }
+        demoLevel = if (intent.hasExtra("demolevel")) {
+            intent.getFloatExtra("demolevel", 0f).coerceIn(0f, 1f).also {
+                Log.i(TAG, "demo level $it (screenshot layout proof; mic stays live)")
+            }
+        } else {
+            null
+        }
+        val keep = intent.getStringExtra("card") == "refine"
+        setState(
+            next,
+            caption = intent.getStringExtra("caption"),
+            title = intent.getStringExtra("title"),
+            body = intent.getStringExtra("body"),
+            steps = intent.getStringExtra("steps"),
+            action = intent.getStringExtra("action"),
+            queue = intent.getStringExtra("queue"),
+            progress = if (intent.hasExtra("progress")) intent.getIntExtra("progress", 0) else null,
+            camera = intent.getBooleanExtra("camera", false),
+            hwmuted = intent.getBooleanExtra("hwmuted", false),
+            keepCard = keep,
+        )
+        when (intent.getStringExtra("card")) {
+            "timer" -> showTimerCard(
+                intent.getStringExtra("label") ?: "Timer",
+                intent.getIntExtra("seconds", 60),
+            )
+            "recipe" -> showRecipeCard(intent)
+            "facts" -> showFactsCard(intent)
+            "approval" -> showApprovalCard(intent)
+            "refine" -> refineCard(intent)
+            "clear" -> clearCard()
+        }
+        intent.getStringExtra("tasks")?.let { renderTasks(it) }
+        intent.getStringExtra("pair")?.let { showPairStep(it, intent) }
+    }
+
+    private fun setState(
+        next: VoiceState,
+        caption: String? = null,
+        title: String? = null,
+        body: String? = null,
+        steps: String? = null,
+        action: String? = null,
+        queue: String? = null,
+        progress: Int? = null,
+        camera: Boolean = false,
+        hwmuted: Boolean = false,
+        keepCard: Boolean = false,
+    ) {
+        returnToIdle?.let { ui.removeCallbacks(it) }
+        returnToIdle = null
+        state = next
+        Log.i(TAG, "state -> $next")
+
+        val pill = findViewById<TextView>(R.id.statePill)
+        val partial = findViewById<TextView>(R.id.partialCaption)
+        val levelBar = findViewById<LevelBarView>(R.id.levelBar)
+        val dim = findViewById<View>(R.id.stageDim)
+        val orb = findViewById<EmberOrbView>(R.id.orb)
+
+        swapText(pill, when (next) {
+            VoiceState.THINKING -> "WORKING"
+            VoiceState.ERROR -> "BLOCKED"
+            else -> next.name
+        })
+        pill.setTextColor(
+            if (next == VoiceState.MUTED) 0xFFDE7B7B.toInt() else 0xFFC9BFAE.toInt()
+        )
+        partial.visibility =
+            if (next == VoiceState.LISTENING || next == VoiceState.SPEAKING) View.VISIBLE else View.GONE
+        levelBar.visibility =
+            if (next == VoiceState.LISTENING || next == VoiceState.SPEAKING) View.VISIBLE else View.GONE
+        if (caption != null) swapText(partial, caption)
+
+        if (next == VoiceState.LISTENING) {
+            dim.visibility = View.VISIBLE
+            dim.alpha = 0f
+            dim.animate().alpha(1f).setDuration(300).start()
+        } else {
+            dim.animate().cancel()
+            dim.visibility = View.GONE
+        }
+
+        orb.mode = when (next) {
+            VoiceState.LISTENING -> EmberOrbView.Mode.LISTENING
+            VoiceState.THINKING -> EmberOrbView.Mode.THINKING
+            VoiceState.SPEAKING -> EmberOrbView.Mode.SPEAKING
+            VoiceState.MUTED -> EmberOrbView.Mode.MUTED
+            VoiceState.ERROR, VoiceState.OFFLINE -> EmberOrbView.Mode.WITHDRAWN
+            else -> EmberOrbView.Mode.IDLE
+        }
+
+        val queuePill = findViewById<TextView>(R.id.queuePill)
+        queuePill.visibility = if (queue.isNullOrEmpty()) View.GONE else View.VISIBLE
+        queuePill.text = queue ?: ""
+        val progressBar = findViewById<ProgressBar>(R.id.updateProgress)
+        progressBar.visibility = if (next == VoiceState.UPDATING) View.VISIBLE else View.GONE
+        if (progress != null) progressBar.progress = progress.coerceIn(0, 100)
+        val recovery = findViewById<Button>(R.id.recoveryButton)
+        if (next == VoiceState.ERROR || next == VoiceState.OFFLINE) {
+            recovery.visibility = View.VISIBLE
+            recovery.text = action ?: "Try again"
+            recovery.setOnClickListener {
+                Log.i(TAG, "recovery tapped; re-attempting")
+                setState(VoiceState.THINKING, title = "Trying again.", body = title ?: "")
+            }
+        } else {
+            recovery.visibility = View.GONE
+        }
+        findViewById<View>(R.id.nightDim).visibility =
+            if (next == VoiceState.NIGHT) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.cameraPill).visibility =
+            if (next == VoiceState.RECORDING && camera) View.VISIBLE else View.GONE
+        renderRecording(next == VoiceState.RECORDING, camera, hwmuted)
+
+        if (!keepCard && next != VoiceState.DONE) clearCard()
+        if (next == VoiceState.DONE && activeCard != "timer" && activeCard != "recipe") clearCard()
+
+        when (next) {
+            VoiceState.IDLE -> renderIdle()
+            VoiceState.LISTENING -> renderStage(title, body, null, null)
+            VoiceState.THINKING -> renderStage(title, body, steps, null)
+            VoiceState.SPEAKING -> renderStage(title, body, null, null)
+            VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.MUTED,
+            VoiceState.UPDATING, VoiceState.NIGHT -> renderStage(title, body, steps, null)
+            VoiceState.PAIRING -> renderStage(title, body, steps, null)
+            VoiceState.RECORDING -> renderStage(title, body, null, null)
+            VoiceState.DONE -> {
+                orb.celebrate()
+                renderStage(title, body, null, doneStampText())
+                returnToIdle = Runnable {
+                    Log.i(TAG, "done: 60 s elapsed, returning to ambient")
+                    val persist = activeCard == "timer" || activeCard == "recipe"
+                    setState(VoiceState.IDLE, keepCard = persist)
+                }.also { ui.postDelayed(it, 60_000) }
+                Log.i(TAG, "done: returning to ambient in 60 s")
+            }
+        }
+    }
+
+    private fun renderRecording(on: Boolean, camera: Boolean, hwmuted: Boolean) {
+        val banner = findViewById<View>(R.id.recordingBanner)
+        recordTick?.let { ui.removeCallbacks(it) }
+        recordTick = null
+        if (!on) {
+            banner.visibility = View.GONE
+            return
+        }
+        banner.visibility = View.VISIBLE
+        Log.i(TAG, "chime: record start (sound design debt)")
+        val status = findViewById<TextView>(R.id.recordingStatus)
+        status.text = when {
+            hwmuted -> "MIC MUTED"
+            camera -> "MIC + CAMERA"
+            else -> "MIC"
+        }
+        val pause = findViewById<Button>(R.id.recordingPause)
+        recordStartAt = System.currentTimeMillis()
+        recordPausedAt = 0L
+        pause.text = "Pause"
+        pause.setOnClickListener {
+            if (recordPausedAt == 0L) {
+                recordPausedAt = System.currentTimeMillis()
+                pause.text = "Resume"
+                status.text = "PAUSED"
+                Log.i(TAG, "recording paused")
+            } else {
+                recordStartAt += System.currentTimeMillis() - recordPausedAt
+                recordPausedAt = 0L
+                pause.text = "Pause"
+                Log.i(TAG, "recording resumed")
+            }
+        }
+        val timer = findViewById<TextView>(R.id.recordingTimer)
+        recordTick = object : Runnable {
+            override fun run() {
+                if (state != VoiceState.RECORDING) return
+                val end = if (recordPausedAt == 0L) System.currentTimeMillis() else recordPausedAt
+                val s = (end - recordStartAt) / 1000
+                timer.text = "%02d:%02d".format(s / 60, s % 60)
+                ui.postDelayed(this, 500)
+            }
+        }.also { ui.post(it) }
+    }
+
+    // ---------- hero cards: one at a time on the stage ----------
+
+    private fun stageCardHost(): FrameLayout = findViewById(R.id.cardStage)
+
+    private fun clearCard() {
+        stopTimerEngine()
+        activeCard = null
+        stageCardHost().removeAllViews()
+        stageCardHost().visibility = View.GONE
+        findViewById<View>(R.id.stage).visibility = View.VISIBLE
+    }
+
+    private fun mountCard(layout: Int): View {
+        findViewById<EmberOrbView>(R.id.orb)?.apron = false
+        stopTimerEngine()
+        val host = stageCardHost()
+        host.removeAllViews()
+        val card = LayoutInflater.from(this).inflate(layout, host, false)
+        host.addView(card)
+        host.visibility = View.VISIBLE
+        findViewById<View>(R.id.stage).visibility = View.GONE
+        return card
+    }
+
+    private fun showTimerCard(label: String, seconds: Int) {
+        activeCard = "timer"
+        timerLabel = label
+        val card = mountCard(R.layout.card_timer)
+        card.findViewById<TextView>(R.id.timerLabel).text = label
+        val pause = card.findViewById<Button>(R.id.timerPause)
+        val cancel = card.findViewById<Button>(R.id.timerCancel)
+        pause.text = "Pause"
+        cancel.text = "Cancel"
+        pause.setOnClickListener { toggleTimerPause() }
+        cancel.setOnClickListener {
+            Log.i(TAG, "timer cancelled: $label")
+            clearCard()
+            setRailTimer(null)
+        }
+        timerEndsAt = System.currentTimeMillis() + seconds * 1000L
+        timerPaused = false
+        Log.i(TAG, "timer started: $label ${seconds}s")
+        timerTick = object : Runnable {
+            override fun run() {
+                if (activeCard != "timer" || timerPaused) return
+                val left = timerEndsAt - System.currentTimeMillis()
+                if (left <= 0) {
+                    expireTimer()
+                    return
+                }
+                paintTimer(left)
+                ui.postDelayed(this, 500)
+            }
+        }.also { ui.post(it) }
+    }
+
+    private fun paintTimer(leftMs: Long) {
+        val s = (leftMs + 500) / 1000
+        val text = "%d:%02d".format(s / 60, s % 60)
+        findViewById<TextView>(R.id.timerDigits)?.text = text
+        setRailTimer("$timerLabel $text")
+    }
+
+    private fun toggleTimerPause() {
+        if (activeCard != "timer") return
+        val pause = findViewById<Button>(R.id.timerPause) ?: return
+        if (timerPaused) {
+            timerEndsAt = System.currentTimeMillis() + timerRemainingMs
+            timerPaused = false
+            pause.text = "Pause"
+            Log.i(TAG, "timer resumed: $timerLabel")
+            timerTick?.let { ui.post(it) }
+        } else {
+            timerRemainingMs = timerEndsAt - System.currentTimeMillis()
+            timerPaused = true
+            pause.text = "Resume"
+            timerTick?.let { ui.removeCallbacks(it) }
+            Log.i(TAG, "timer paused: $timerLabel")
+        }
+    }
+
+    private fun expireTimer() {
+        Log.i(TAG, "timer expired: $timerLabel, beeping")
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 600)
+            ui.postDelayed({ tone.release() }, 800)
+        } catch (e: Exception) {
+            Log.w(TAG, "beep failed: ${e.javaClass.simpleName}")
+        }
+        findViewById<TextView>(R.id.timerDigits)?.text = "0:00"
+        findViewById<TextView>(R.id.timerLabel)?.text = "DONE — $timerLabel"
+        setRailTimer("Timer done")
+        findViewById<Button>(R.id.timerPause)?.visibility = View.GONE
+        findViewById<Button>(R.id.timerCancel)?.apply {
+            text = "Dismiss"
+            setOnClickListener {
+                Log.i(TAG, "timer dismissed")
+                clearCard()
+                setRailTimer(null)
+            }
+        }
+    }
+
+    private fun stopTimerEngine() {
+        timerTick?.let { ui.removeCallbacks(it) }
+        timerTick = null
+    }
+
+    private fun setRailTimer(text: String?) {
+        findViewById<TextView>(R.id.timerPill)?.text = text ?: "No timers"
+    }
+
+    private fun showRecipeCard(intent: Intent) {
+        activeCard = "recipe"
+        val card = mountCard(R.layout.card_recipe)
+        findViewById<EmberOrbView>(R.id.orb)?.apron = true
+        Log.i(TAG, "apron on (placeholder until outfit art)")
+        card.findViewById<TextView>(R.id.recipeTitle).text =
+            intent.getStringExtra("title") ?: "Recipe"
+        card.findViewById<TextView>(R.id.recipeTakeaway).text =
+            intent.getStringExtra("takeaway") ?: ""
+        card.findViewById<TextView>(R.id.recipeStepLabel).text =
+            intent.getStringExtra("steplabel") ?: ""
+        card.findViewById<TextView>(R.id.recipeStep).text =
+            intent.getStringExtra("step") ?: ""
+        card.findViewById<TextView>(R.id.recipeNext).text =
+            intent.getStringExtra("next")?.let { "Next: $it" } ?: ""
+        val table = card.findViewById<LinearLayout>(R.id.ingredientTable)
+        val raw = intent.getStringExtra("ingredients") ?: ""
+        var rows = 0
+        for (item in raw.split(";")) {
+            val parts = item.split("|", limit = 2)
+            if (parts.size < 2) continue
+            val row = LayoutInflater.from(this)
+                .inflate(R.layout.ingredient_row, table, false)
+            val qty = row.findViewById<TextView>(R.id.rowQty)
+            val name = row.findViewById<TextView>(R.id.rowName)
+            val check = row.findViewById<TextView>(R.id.rowCheck)
+            qty.text = parts[0].trim()
+            name.text = parts[1].trim()
+            check.text = "\u2713"
+            var done = false
+            row.setOnClickListener {
+                done = !done
+                check.visibility = if (done) View.VISIBLE else View.INVISIBLE
+                name.paintFlags = if (done) {
+                    name.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                } else {
+                    name.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                }
+                name.alpha = if (done) 0.5f else 1f
+                Log.i(TAG, "ingredient ${if (done) "checked" else "unchecked"}: ${name.text}")
+            }
+            table.addView(row)
+            rows++
+        }
+        Log.i(TAG, "recipe card: $rows ingredients")
+        val timerSec = intent.getIntExtra("timersec", 0)
+        val chip = card.findViewById<Button>(R.id.recipeTimerChip)
+        if (timerSec > 0) {
+            val label = intent.getStringExtra("timerlabel") ?: "Step timer"
+            chip.visibility = View.VISIBLE
+            chip.text = "Timer %d:%02d".format(timerSec / 60, timerSec % 60)
+            chip.setOnClickListener {
+                Log.i(TAG, "recipe inline timer tapped: $label")
+                showTimerCard(label, timerSec)
+            }
+        }
+    }
+
+    private fun refineCard(intent: Intent) {
+        // In-place content swap: same views, no re-inflate, no scroll jump.
+        val host = stageCardHost()
+        when (activeCard) {
+            "recipe" -> {
+                intent.getStringExtra("step")?.let {
+                    host.findViewById<TextView>(R.id.recipeStep)?.text = it
+                }
+                intent.getStringExtra("next")?.let {
+                    host.findViewById<TextView>(R.id.recipeNext)?.text = "Next: $it"
+                }
+                intent.getStringExtra("steplabel")?.let {
+                    host.findViewById<TextView>(R.id.recipeStepLabel)?.text = it
+                }
+                Log.i(TAG, "refined in place: recipe")
+            }
+            "facts" -> {
+                intent.getStringExtra("title")?.let {
+                    host.findViewById<TextView>(R.id.factsHero)?.text = it
+                }
+                val values = intent.getStringExtra("kvvalues")?.split(";") ?: emptyList()
+                val rows = host.findViewById<LinearLayout>(R.id.factsRows)
+                if (rows != null) {
+                    for (i in values.indices) {
+                        val row = rows.getChildAt(i) as? ViewGroup ?: break
+                        row.findViewById<TextView>(R.id.kvValue)?.text = values[i].trim()
+                    }
+                }
+                Log.i(TAG, "refined in place: facts")
+            }
+            else -> Log.i(TAG, "refine ignored: no refinable card")
+        }
+    }
+
+    private fun showFactsCard(intent: Intent) {
+        activeCard = "facts"
+        val card = mountCard(R.layout.card_facts)
+        card.findViewById<TextView>(R.id.factsHero).text =
+            intent.getStringExtra("title") ?: "Facts"
+        card.findViewById<TextView>(R.id.factsSource).text =
+            intent.getStringExtra("source") ?: ""
+        val rows = card.findViewById<LinearLayout>(R.id.factsRows)
+        val score = intent.getStringExtra("score") ?: ""
+        if (score.isNotEmpty()) {
+            addScoreHeader(rows)
+            var teams = 0
+            for (team in score.split(";")) {
+                val parts = team.split("|", limit = 2)
+                if (parts.size < 2) continue
+                val quarters = parts[1].split(",").map { it.trim() }
+                if (quarters.size != 4) continue
+                val row = LayoutInflater.from(this)
+                    .inflate(R.layout.score_row, rows, false)
+                row.findViewById<TextView>(R.id.scoreTeam).text = parts[0].trim()
+                row.findViewById<TextView>(R.id.scoreQ1).text = quarters[0]
+                row.findViewById<TextView>(R.id.scoreQ2).text = quarters[1]
+                row.findViewById<TextView>(R.id.scoreQ3).text = quarters[2]
+                row.findViewById<TextView>(R.id.scoreQ4).text = quarters[3]
+                val total = quarters.sumOf { it.toIntOrNull() ?: 0 }
+                row.findViewById<TextView>(R.id.scoreTotal).text = total.toString()
+                rows.addView(row)
+                teams++
+            }
+            Log.i(TAG, "score card: $teams teams")
+        } else {
+            var count = 0
+            for (item in (intent.getStringExtra("kv") ?: "").split(";")) {
+                val parts = item.split("|", limit = 2)
+                if (parts.size < 2) continue
+                val row = LayoutInflater.from(this)
+                    .inflate(R.layout.kv_row, rows, false)
+                row.findViewById<TextView>(R.id.kvLabel).text = parts[0].trim()
+                row.findViewById<TextView>(R.id.kvValue).text = parts[1].trim()
+                rows.addView(row)
+                count++
+            }
+            Log.i(TAG, "facts card: $count rows")
+        }
+    }
+
+    private fun addScoreHeader(rows: LinearLayout) {
+        val row = LayoutInflater.from(this)
+            .inflate(R.layout.score_row, rows, false)
+        row.findViewById<TextView>(R.id.scoreTeam).text = ""
+        row.findViewById<TextView>(R.id.scoreQ1).text = "Q1"
+        row.findViewById<TextView>(R.id.scoreQ2).text = "Q2"
+        row.findViewById<TextView>(R.id.scoreQ3).text = "Q3"
+        row.findViewById<TextView>(R.id.scoreQ4).text = "Q4"
+        row.findViewById<TextView>(R.id.scoreTotal).text = "T"
+        for (id in listOf(R.id.scoreQ1, R.id.scoreQ2, R.id.scoreQ3, R.id.scoreQ4, R.id.scoreTotal)) {
+            val cell = row.findViewById<TextView>(id)
+            cell.textSize = 20f
+            cell.setTextColor(0xFFC9BFAE.toInt())
+        }
+        rows.addView(row)
+    }
+
+    private fun showApprovalCard(intent: Intent) {
+        activeCard = "approval"
+        val card = mountCard(R.layout.card_approval)
+        val ask = intent.getStringExtra("title") ?: "Allow this?"
+        val scope = intent.getStringExtra("scope") ?: ""
+        val subject = intent.getStringExtra("subject") ?: "this"
+        card.findViewById<TextView>(R.id.approvalAsk).text = ask
+        card.findViewById<TextView>(R.id.approvalScope).text = scope
+        Log.i(TAG, "approval asked: $ask")
+        card.findViewById<Button>(R.id.approvalAllow).setOnClickListener {
+            Log.i(TAG, "approval: allow")
+            clearCard()
+            setState(VoiceState.DONE, title = "Allowed.", body = ask)
+        }
+        card.findViewById<Button>(R.id.approvalAlways).setOnClickListener {
+            Log.i(TAG, "approval: always for $subject")
+            clearCard()
+            setState(VoiceState.DONE, title = "Always allowed.", body = "For $subject.")
+        }
+        card.findViewById<Button>(R.id.approvalDont).setOnClickListener {
+            Log.i(TAG, "approval: declined")
+            clearCard()
+            setState(VoiceState.DONE, title = "Okay, I won't.", body = ask)
+        }
+    }
+
+    private fun renderTasks(raw: String) {
+        tasks.clear()
+        for (item in raw.split(";")) {
+            val parts = item.split("|", limit = 2)
+            if (parts.size < 2) continue
+            tasks.add(parts[0].trim() to parts[1].trim())
+        }
+        val list = findViewById<LinearLayout>(R.id.taskList)
+        list.removeAllViews()
+        for ((title, status) in tasks) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                minimumHeight = (72 * resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, 8, 0, 8)
+                isClickable = true
+                isFocusable = true
+            }
+            val titleView = TextView(this).apply {
+                text = title
+                setTextColor(0xFFFFF6E8.toInt())
+                textSize = 24f
+                maxLines = 1
+            }
+            val statusView = TextView(this).apply {
+                text = status
+                setTextColor(0xFFC9BFAE.toInt())
+                textSize = 20f
+                maxLines = 1
+            }
+            row.addView(titleView)
+            row.addView(statusView)
+            row.setOnClickListener { showTaskDetail(title, status) }
+            list.addView(row)
+        }
+        Log.i(TAG, "rail tasks: ${tasks.size}")
+    }
+
+    private fun showTaskDetail(title: String, status: String) {
+        activeCard = "task"
+        val card = mountCard(R.layout.card_task)
+        card.findViewById<TextView>(R.id.taskTitle).text = title
+        card.findViewById<TextView>(R.id.taskStatus).text = status
+        Log.i(TAG, "task opened: $title")
+        card.findViewById<Button>(R.id.taskDone).setOnClickListener {
+            tasks.removeAll { it.first == title }
+            Log.i(TAG, "task done: $title (${tasks.size} left)")
+            clearCard()
+            renderTasks(tasks.joinToString(";") { "${it.first}|${it.second}" })
+            setState(VoiceState.DONE, title = "Done.", body = title)
+        }
+    }
+
+    // ---------- pairing walkthrough (device-led, rehearsed on a test account) ----------
+
+    private val tourSteps = listOf(
+        "Say Hey Ember." to "She turns toward you and listens.",
+        "Tap Ember to mute." to "One tap quiets her instantly.",
+        "Swipe down for history." to "Everything she said, kept.",
+        "Say Set a timer." to "Timers just work.",
+    )
+
+    private fun pairHero(text: String?) {
+        val hero = findViewById<TextView>(R.id.pairHero)
+        hero.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        hero.text = text ?: ""
+    }
+
+    private fun pairButtons(primary: String?, primaryTo: String?, secondary: String?, secondaryTo: String?) {
+        val recovery = findViewById<Button>(R.id.recoveryButton)
+        recovery.visibility = if (primary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        recovery.text = primary ?: ""
+        recovery.setOnClickListener {
+            Log.i(TAG, "pair: chose $primary")
+            showPairStep(primaryTo ?: "wake", Intent())
+        }
+        val second = findViewById<Button>(R.id.pairSecondary)
+        second.visibility = if (secondary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        second.text = secondary ?: ""
+        second.setOnClickListener {
+            Log.i(TAG, "pair: chose $secondary")
+            showPairStep(secondaryTo ?: "wake", Intent())
+        }
+    }
+
+    private fun groupedCode(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length == 6) digits.take(3) + " " + digits.drop(3) else raw
+    }
+
+    private fun showPairStep(step: String, intent: Intent) {
+        if (state != VoiceState.PAIRING) setState(VoiceState.PAIRING)
+        clearCard()
+        pairHero(null)
+        pairButtons(null, null, null, null)
+        findViewById<ProgressBar>(R.id.updateProgress).visibility = View.GONE
+        findViewById<TextView>(R.id.queuePill).visibility = View.GONE
+        Log.i(TAG, "pair step: $step")
+        when (step) {
+            "wake" -> {
+                findViewById<EmberOrbView>(R.id.orb)?.tumble()
+                Log.i(TAG, "ember waves (placeholder until wave art)")
+                renderStage(
+                    "Ready when you are.",
+                    "Open the Muse app, tap Add Device, choose Portal Ember.",
+                    null, null,
+                )
+                pairCode = intent.getStringExtra("code") ?: pairCode
+                pairHero(groupedCode(pairCode))
+            }
+            "account" -> {
+                val who = intent.getStringExtra("account") ?: "Test User"
+                renderStage("Pairing as $who.", "Is this you? Ember will live in this account.", null, null)
+                pairButtons("Yes, it is me", "confirm", "Not me", "fail-account")
+            }
+            "confirm" -> {
+                renderStage("Match the code on your phone.", "Same code on both screens, then Confirm.", null, null)
+                pairCode = intent.getStringExtra("code") ?: pairCode
+                pairHero(groupedCode(pairCode))
+                pairButtons("Confirm", "wifi", "Codes differ", "fail-code")
+            }
+            "wifi" -> {
+                renderStage(
+                    "Joining Wi-Fi.",
+                    "About a minute. Put the phone down; this finishes itself and resumes if interrupted.",
+                    null, null,
+                )
+                findViewById<ProgressBar>(R.id.updateProgress).apply {
+                    visibility = View.VISIBLE
+                    progress = intent.getIntExtra("progress", 40)
+                }
+            }
+            "privacy" -> {
+                renderStage(
+                    "Your kitchen stays yours.",
+                    "Ember hears only after Hey Ember. Flip the mic switch anytime; yellow means recording.",
+                    null, null,
+                )
+                val preview = findViewById<Button>(R.id.recoveryButton)
+                preview.visibility = View.VISIBLE
+                preview.text = "Show me the banner"
+                preview.setOnClickListener {
+                    Log.i(TAG, "pair: banner preview")
+                    renderRecording(true, camera = false, hwmuted = false)
+                    ui.postDelayed({
+                        if (state == VoiceState.PAIRING) renderRecording(false, false, false)
+                    }, 3000)
+                }
+                val gotIt = findViewById<Button>(R.id.pairSecondary)
+                gotIt.visibility = View.VISIBLE
+                gotIt.text = "Got it"
+                gotIt.setOnClickListener {
+                    Log.i(TAG, "pair: chose Got it")
+                    showPairStep("connected", Intent())
+                }
+            }
+            "connected" -> {
+                findViewById<EmberOrbView>(R.id.orb)?.celebrate()
+                renderStage("Connected to Ember.", "Her voice is on its way. Say Hey Ember.", null, null)
+            }
+            "tour" -> showTourCard(intent.getIntExtra("tourstep", 0))
+            "starters" -> showStartersCard(intent)
+            "fail-pairing" -> pairFail(
+                "Pairing did not finish.",
+                "No harm done. Ember forgot the attempt.", "Try again", "wake",
+            )
+            "fail-find" -> pairFail(
+                "I can't find Portal Ember.",
+                "Keep the phone close and Bluetooth on.", "Look again", "wake",
+            )
+            "fail-wifi" -> pairFail(
+                "Wi-Fi did not connect.",
+                "Check the password on your phone.", "Retry Wi-Fi", "wifi",
+            )
+            "fail-account" -> pairFail(
+                "Wrong account.",
+                "This Portal wants a different home.", "Start over", "account",
+            )
+            "fail-code" -> pairFail(
+                "Codes do not match.",
+                "Start over and compare carefully.", "Start over", "confirm",
+            )
+            else -> Log.w(TAG, "unknown pair step $step")
+        }
+    }
+
+    private fun pairFail(title: String, body: String, action: String, to: String) {
+        renderStage(title, body, null, null)
+        pairButtons(action, to, null, null)
+    }
+
+    private fun showTourCard(index: Int) {
+        val i = index.coerceIn(0, tourSteps.size - 1)
+        activeCard = "tour"
+        val card = mountCard(R.layout.card_tour)
+        val (title, hint) = tourSteps[i]
+        card.findViewById<TextView>(R.id.tourCounter).text = "Step ${i + 1} of ${tourSteps.size}"
+        card.findViewById<TextView>(R.id.tourStep).text = "$title $hint"
+        Log.i(TAG, "tour step ${i + 1}: $title")
+        card.findViewById<Button>(R.id.tourNext).apply {
+            text = if (i == tourSteps.size - 1) "Finish" else "Next"
+            setOnClickListener {
+                if (i == tourSteps.size - 1) {
+                    Log.i(TAG, "tour finished")
+                    clearCard()
+                    setState(VoiceState.DONE, title = "Tour done.", body = "Sixty seconds, flat.")
+                } else {
+                    showTourCard(i + 1)
+                }
+            }
+        }
+    }
+
+    private fun showStartersCard(intent: Intent) {
+        activeCard = "starters"
+        val card = mountCard(R.layout.card_starters)
+        card.findViewById<TextView>(R.id.startersGreeting).text =
+            intent.getStringExtra("greeting") ?: "What sounds good?"
+        fun start(what: String) {
+            Log.i(TAG, "starter tapped: $what")
+            clearCard()
+            setState(VoiceState.THINKING, title = "Starting $what.", body = "")
+        }
+        card.findViewById<Button>(R.id.starterDinner).setOnClickListener { start("tonight's dinner") }
+        card.findViewById<Button>(R.id.starterBriefing).setOnClickListener { start("the morning briefing") }
+        card.findViewById<Button>(R.id.starterTimer).setOnClickListener { start("a timer") }
+    }
+
+    private fun renderIdle() {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val greeting = when (hour) {
+            in 5..11 -> "Good morning."
+            in 12..16 -> "Good afternoon."
+            in 17..21 -> "Good evening."
+            else -> "Still up?"
+        }
+        renderStage(greeting, "Say \u201CHey Ember\u201D to begin.", null, null)
+    }
+
+    private fun swapText(view: TextView, text: String) {
+        if (view.text.toString() == text) return
+        view.animate().cancel()
+        view.animate().alpha(0f).setDuration(150).withEndAction {
+            view.text = text
+            view.animate().alpha(1f).setDuration(150).start()
+        }.start()
+    }
+
+    private fun renderStage(title: String?, body: String?, steps: String?, stamp: String?) {
+        swapText(findViewById(R.id.stageTitle), title ?: "")
+        swapText(findViewById(R.id.stageBody), body ?: "")
+        val stepsView = findViewById<TextView>(R.id.stageSteps)
+        stepsView.visibility = if (steps.isNullOrEmpty()) View.GONE else View.VISIBLE
+        stepsView.text = steps ?: ""
+        val stampView = findViewById<TextView>(R.id.doneStamp)
+        stampView.visibility = if (stamp.isNullOrEmpty()) View.GONE else View.VISIBLE
+        stampView.text = stamp ?: ""
+    }
+
+    private fun doneStampText(): String {
+        val now = Calendar.getInstance().time
+        return "Done " + SimpleDateFormat("h:mm a", Locale.US).format(now)
+    }
+
+    private fun tickClock() {
+        val now = Calendar.getInstance().time
+        findViewById<TextView>(R.id.clock).text =
+            SimpleDateFormat("h:mm", Locale.US).format(now)
+        findViewById<TextView>(R.id.date).text =
+            SimpleDateFormat("EEE, MMM d", Locale.US).format(now)
+    }
+
+    // ---------- live mic level (room RMS only, never content) ----------
+
+    private fun startMic() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "mic permission missing; level meter parked at 0")
+            return
+        }
+        if (micThread != null) return
+        val rate = 16000
+        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuf <= 0) {
+            Log.w(TAG, "no mic buffer size; meter parked")
+            return
+        }
+        val rec = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC, rate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "mic open failed: ${e.javaClass.simpleName}")
+            return
+        }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            Log.w(TAG, "mic not initialized; meter parked")
+            rec.release()
+            return
+        }
+        Log.i(TAG, "mic starting 16k mono")
+        val thread = Thread({
+            val buf = ShortArray(1024)
+            var smooth = 0f
+            var logAt = 0L
+            var starvedAt = 0L
+            try {
+                rec.startRecording()
+                Log.i(TAG, "mic recording")
+                while (!Thread.currentThread().isInterrupted) {
+                    // Non-blocking: a starved recorder must report, never hang.
+                    val n = rec.read(buf, 0, buf.size, AudioRecord.READ_NON_BLOCKING)
+                    if (n <= 0) {
+                        val now = System.currentTimeMillis()
+                        if (starvedAt == 0L) starvedAt = now
+                        if (now - starvedAt > 5000 && now - logAt > 1000) {
+                            logAt = now
+                            Log.w(TAG, "mic starved %.0fs (contended?)".format((now - starvedAt) / 1000f))
+                        }
+                        try {
+                            Thread.sleep(10)
+                        } catch (ie: InterruptedException) {
+                            break
+                        }
+                        continue
+                    }
+                    starvedAt = 0L
+                    var sum = 0.0
+                    for (i in 0 until n) sum += buf[i] * buf[i].toDouble()
+                    val rms = sqrt(sum / n).toFloat()
+                    smooth += ((rms / 1000f).coerceIn(0f, 1f) - smooth) * 0.3f
+                    val now = System.currentTimeMillis()
+                    if (now - logAt > 1000) {
+                        logAt = now
+                        Log.i(TAG, "mic rms=%.1f level=%.2f".format(rms, smooth))
+                    }
+                    val level = demoLevel ?: smooth
+                    ui.post {
+                        findViewById<LevelBarView>(R.id.levelBar)?.level = level
+                        val orb = findViewById<EmberOrbView>(R.id.orb)
+                        if (state == VoiceState.LISTENING) orb?.voiceLevel = level
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "mic loop ended: ${e.javaClass.simpleName}")
+            } finally {
+                try {
+                    rec.stop()
+                } catch (ignored: Exception) {
+                }
+                rec.release()
+            }
+        }, "mic-level")
+        micThread = thread
+        thread.start()
+    }
+
+    private fun stopMic() {
+        micThread?.interrupt()
+        micThread = null
+    }
+
+    companion object {
+        private const val TAG = "EmberCharm"
+    }
+}

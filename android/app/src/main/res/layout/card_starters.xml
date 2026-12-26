@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="48dp">
+
+    <TextView
+        android:id="@+id/startersGreeting"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:lineSpacingMultiplier="1.25"
+        android:textColor="@color/cream"
+        android:textSize="36sp" />
+
+    <Button
+        android:id="@+id/starterDinner"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/row_background"
+        android:text="Tonight's dinner"
+        android:textAllCaps="false"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <Button
+        android:id="@+id/starterBriefing"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/row_background"
+        android:text="Morning briefing"
+        android:textAllCaps="false"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+
+    <Button
+        android:id="@+id/starterTimer"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/row_background"
+        android:text="Set a timer"
+        android:textAllCaps="false"
+        android:textColor="@color/cream"
+        android:textSize="30sp" />
+</LinearLayout>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/recipeTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:textColor="@color/cream"
+            android:textSize="44sp" />
+
+        <TextView
+            android:id="@+id/recipeTakeaway"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:textColor="@color/cream"
+            android:textSize="36sp" />
+
+        <LinearLayout
+            android:id="@+id/ingredientTable"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/recipeStepLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:textColor="@color/secondary"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/recipeStep"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:textColor="@color/cream"
+            android:textSize="36sp" />
+
+        <TextView
+            android:id="@+id/recipeNext"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:textColor="@color/secondary"
+            android:textSize="30sp" />
+
+        <Button
+            android:id="@+id/recipeTimerChip"
+            android:layout_width="wrap_content"
+            android:layout_height="72dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/pill_background"
+            android:minWidth="240dp"
+            android:textAllCaps="false"
+            android:textColor="@color/cream"
+            android:textSize="24sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>
