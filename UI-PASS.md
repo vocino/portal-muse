@@ -1,0 +1,87 @@
+# Portal Ember UI pass: Muse Charm in a wide view
+
+Thesis: "the character is the interface." Mirror the Charm's soul at
+10-inch landscape, read at six feet by a person cooking. Bar for every
+screen: would this feel at home next to a Charm.
+
+Method: build it, screenshot it on the actual Portal (screenrecord +
+framestats for motion), prove it. No vague delight. No claim the
+device has not earned.
+
+Reference: 1280x800. Zones: left avatar rail ~360px, center card
+stage ~600px, right ambient/task rail ~320px (collapses in
+conversation). Margins 48px, radius 32px, gaps >= 24px.
+
+Baseline: `evidence/ui-before-1.png`.
+
+## Prereq gate (before any UI item)
+
+The goal says setup stays green after this pass. Honest ledger:
+pairing is proven green; voice, captions, wake, and recovery are NOT
+green yet (colon-gate blocker, see STATE.md). They must go green
+FIRST, or "still green" is hollow.
+
+- [ ] G0 App source on Zetatech (`~/Code/ember-app`), builds, installs.
+- [ ] G1 Colon-gate fix in, tap-to-talk call proves refresh + VMs.
+- [ ] G2 Voice both directions + captions + six-foot wake on hardware.
+- [ ] G3 Breakage suite green (Wi-Fi drop, reboot, unplug, bad token).
+
+## Screens (one bar, one screenshot set)
+
+- [ ] S01 Ambient day: true/warm black, Ember ~55% rail, clock ~96px,
+      one suggestion max, timer/task pills.
+- [ ] S02 Ambient night: ~15% dim, clock readable, sleep feel.
+- [ ] S03 Listening: lean-in, LISTENING pill, live level, partial
+      transcript, stage dims.
+- [ ] S04 Thinking: working pose, WORKING pill, thinking line,
+      progress steps, interruptible.
+- [ ] S05 Speaking: voice-tracked glow, captions on ~28px max 2 lines,
+      card already present.
+- [ ] S06 Done beat: result card + done stamp, 60 s return (recipe and
+      timer cards persist).
+- [ ] S07 Timer running: hero digits, label, pause/cancel pills.
+- [ ] S08 Timer expired: audible + unmissable visual.
+- [ ] S09 Recipe: hero title, takeaway, ingredient table (tabular,
+      72px check rows), current step 36px + next preview, inline timer.
+- [ ] S10 List / facts / score: hero + 3-5 key-values, source line.
+- [ ] S11 Mic muted: soft red, plain words, stove-legible.
+- [ ] S12 Recording: full-width yellow #FFD21F banner (>= 96px), LIVE +
+      counting timer + Pause, chime, mute/camera mirrored. Yellow
+      reserved for recording only.
+- [ ] S13 Wi-Fi lost: queued pill, plain copy, recovery path.
+- [ ] S14 Updating: progress bar, Ember present, honest estimate.
+- [ ] S15 Error/blocked: puzzled pose, plain-language card, ONE
+      primary recovery action. Never a dead end.
+
+## Motion (measured on this hardware, smooth or bug)
+
+- [ ] M1 Idle micro-motion only (blink, breathing); fps reported.
+- [ ] M2 Transitions <= 300 ms, avatar beats 600-1200 ms, ease never
+      snap. Proof: screenrecord + framestats.
+- [ ] M3 Tap Ember reaction; tap-and-flick playful spin.
+- [ ] M4 Outfit daily + by context (apron on recipe).
+- [ ] M5 Wake feels like she turns toward Rachel.
+- [ ] M6 Refinements mutate cards in place, no layout shift or flash.
+
+## Pairing walkthrough (rehearsed on Lucy first)
+
+- [ ] P1 Wake: Ember waves, "Ready when you are," LARGE pairing code,
+      "Open the Muse app, tap Add Device, choose Portal Ember."
+- [ ] P2 Account preview (Ember by name + face) before approval.
+- [ ] P3 Bluetooth code match on both screens, big Confirm.
+- [ ] P4 Wi-Fi via phone only; update progress honest + resumable.
+- [ ] P5 Privacy demo: mic-mute flip + yellow banner shown once.
+- [ ] P6 "Connected to Ember": avatar + voice arrive, name headline.
+- [ ] P7 60-second tour: Hey Ember, tap mute, swipe history, timers.
+- [ ] P8 First conversation: greeting + 3 starter cards (dinner,
+      briefing, timer).
+- [ ] P9 Every failure named with on-screen recovery. No dead ends.
+
+## Sequencing
+
+- G0-G3 first, in order. No UI item starts until G2 is green.
+- P1/P3/P9 need unpair + re-pair: run LAST, only with a re-pair path
+  ready (HomeLink or C5 + fresh SDK token). Nothing unpairs the
+  Portal without explicit say-so.
+- After the pass: re-verify G1-G3 on hardware, then report with the
+  screenshot set + frame-rate numbers.
