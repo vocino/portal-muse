@@ -65,6 +65,11 @@ class MainActivity : Activity() {
     private var pairLink: PairStatus? = null
     private var showToken = false
     private var speaker: Speaker? = null
+    private var lucy: LucyLink? = null
+    private var resumed = false
+    private var linkMic = false
+    private var inCall = false
+    private var lastCaption = ""
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -78,6 +83,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         settings = EmberSettings(this)
         speaker = Speaker(this)
+        startLucyLink()
         hideSystemBars()
         wireOrbGestures()
         renderIdle()
@@ -133,12 +139,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         hideSystemBars()
         ui.post(clockTick)
-        startMic()
+        if (!linkMic) startMic()
     }
 
     override fun onPause() {
+        resumed = false
         ui.removeCallbacks(clockTick)
         stopMic()
         speaker?.stop()
@@ -146,6 +154,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        lucy?.stop()
+        lucy = null
         speaker?.shutdown()
         speaker = null
         super.onDestroy()
@@ -247,9 +257,11 @@ class MainActivity : Activity() {
         hwmuted: Boolean = false,
         keepCard: Boolean = false,
         celebrateBeat: Boolean = true,
+        speakAloud: Boolean = true,
     ) {
         returnToIdle?.let { ui.removeCallbacks(it) }
         returnToIdle = null
+        lucy?.muted = (next == VoiceState.MUTED)
         val enteringListening = next == VoiceState.LISTENING && state != VoiceState.LISTENING
         val enteringError = next == VoiceState.ERROR && state != VoiceState.ERROR
         val enteringMuted = next == VoiceState.MUTED && state != VoiceState.MUTED
@@ -350,9 +362,11 @@ class MainActivity : Activity() {
             VoiceState.THINKING -> renderStage(title, body, steps, null)
             VoiceState.SPEAKING -> {
                 renderStage(title, body, null, null)
+                // Call audio arrives over the link; the TTS engine only
+                // voices lab-driven states, never a live turn.
                 val said = caption?.takeIf { it.isNotBlank() }
                     ?: listOfNotNull(title, body).joinToString(". ").trim()
-                if (said.isNotEmpty()) speaker?.speak(said)
+                if (speakAloud && said.isNotEmpty()) speaker?.speak(said)
             }
             VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.MUTED,
             VoiceState.UPDATING, VoiceState.NIGHT -> renderStage(title, body, steps, null)
@@ -969,7 +983,8 @@ class MainActivity : Activity() {
         if (intent == null) return false
         return intent.hasExtra("state") || intent.hasExtra("card") || intent.hasExtra("tasks") ||
             intent.hasExtra("pair") || intent.hasExtra("sdkToken") || intent.hasExtra("name") ||
-            intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag")
+            intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag") ||
+            intent.hasExtra("lucyCall")
     }
 
     private fun hideSetupViews() {
@@ -1175,6 +1190,19 @@ class MainActivity : Activity() {
         }
         if (intent.hasExtra("setupFinish")) finishSetup()
         if (intent.hasExtra("diag")) logDiagnostics()
+        intent.getStringExtra("lucyCall")?.let {
+            when (it.lowercase()) {
+                "start" -> {
+                    Log.i(TAG, "lab: starting lucy call")
+                    lucy?.startCall()
+                }
+                "end" -> {
+                    Log.i(TAG, "lab: ending lucy call")
+                    lucy?.endCall()
+                }
+                else -> Log.w(TAG, "unknown lucyCall $it")
+            }
+        }
     }
 
     private fun renderConnection() {
@@ -1199,6 +1227,148 @@ class MainActivity : Activity() {
         getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("Ember diagnostics", text))
         Toast.makeText(this, "Diagnostics copied", Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- lucy link: the daemon drives, the screen follows ----------
+
+    private fun startLucyLink() {
+        val link = LucyLink()
+        lucy = link
+        link.onLinked = { up ->
+            ui.post {
+                connection = ConnectionStatus(
+                    if (up) ConnectionPhase.Online else ConnectionPhase.Offline,
+                    if (up) "" else "usb link down",
+                )
+                renderConnection()
+                if (!up && inCall) {
+                    inCall = false
+                    setState(VoiceState.IDLE)
+                }
+            }
+        }
+        link.onMicActive = { active ->
+            linkMic = active
+            if (active) {
+                ui.post { stopMic() }
+            } else if (resumed) {
+                ui.post { startMic() }
+            }
+        }
+        link.onLevel = { level ->
+            ui.post {
+                findViewById<LevelBarView>(R.id.levelBar)?.level = level
+                val orb = findViewById<EmberOrbView>(R.id.orb)
+                if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = level
+            }
+        }
+        link.onEvent = { event -> ui.post { onLucyEvent(event) } }
+        link.start()
+    }
+
+    private fun onLucyEvent(event: Map<String, Any?>) {
+        event["caption"]?.let { text ->
+            lastCaption = text.toString()
+            val partial = findViewById<TextView>(R.id.partialCaption)
+            if (state == VoiceState.SPEAKING || state == VoiceState.LISTENING) {
+                partial.text = lastCaption
+            }
+            if (event["final"] == true) Log.i(TAG, "lucy caption final: ${lastCaption.take(80)}")
+            return
+        }
+        when {
+            event["thinking"] == true && state != VoiceState.SPEAKING ->
+                setState(VoiceState.THINKING, title = "Working on it.", body = "")
+            event["speaking"] == true ->
+                setState(VoiceState.SPEAKING, caption = "…", speakAloud = false)
+            event["speaking"] == false ->
+                if (inCall) setState(VoiceState.LISTENING, caption = "") else doneFromSpeech()
+            event["suppressed"] == true ->
+                if (state == VoiceState.LISTENING) {
+                    findViewById<TextView>(R.id.partialCaption).text = "Didn't catch that."
+                }
+            event["flush_playback"] == true || event.containsKey("flushed") ->
+                lucy?.flushSpeaker()
+            event["call"] == "active" -> {
+                inCall = true
+                Log.i(TAG, "lucy call active (video=${event["video"]})")
+                setState(VoiceState.LISTENING, caption = "")
+            }
+            event["call"] == "ended" -> {
+                inCall = false
+                lucy?.flushSpeaker()
+                Log.i(TAG, "lucy call ended: ${event["reason"]}")
+                setState(VoiceState.IDLE)
+            }
+            event["call"] == "failed" -> {
+                inCall = false
+                Log.w(TAG, "lucy call failed: ${event["error"]}")
+                setState(VoiceState.ERROR, title = "Couldn't reach Lucy.",
+                    body = event["error"]?.toString().orEmpty(), action = "Try again")
+            }
+            event.containsKey("card") -> lucyCard(event)
+            event.containsKey("cmd") -> lucyDeviceCommand(event)
+        }
+    }
+
+    private fun doneFromSpeech() {
+        val keep = activeCard == "timer" || activeCard == "recipe"
+        setState(VoiceState.DONE, title = "Done.", body = lastCaption, keepCard = keep)
+    }
+
+    private fun lucyCard(event: Map<String, Any?>) {
+        fun num(key: String): Int = (event[key] as? Number)?.toInt() ?: 0
+        fun str(key: String): String = event[key]?.toString().orEmpty()
+        val intent = Intent()
+        for ((key, value) in event) {
+            when (value) {
+                is String -> intent.putExtra(key, value)
+                is Number -> if (key == "seconds" || key == "timersec" || key == "progress") {
+                    intent.putExtra(key, value.toInt())
+                } else {
+                    intent.putExtra(key, value.toDouble())
+                }
+                is Boolean -> intent.putExtra(key, value)
+            }
+        }
+        when (event["card"]?.toString()) {
+            "timer" -> showTimerCard(str("label").ifEmpty { "Timer" }, num("seconds").coerceAtLeast(1))
+            "recipe" -> showRecipeCard(intent)
+            "facts", "list", "score" -> showFactsCard(intent)
+            "clear" -> clearCard()
+            else -> Log.i(TAG, "lucy card ignored: ${event["card"]}")
+        }
+    }
+
+    private fun lucyDeviceCommand(event: Map<String, Any?>) {
+        when (event["cmd"]?.toString()) {
+            "volume" -> {
+                val fraction = (event["volume"] as? Number)?.toDouble()?.coerceIn(0.0, 1.0) ?: return
+                val audio = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
+                val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (fraction * max).toInt(), 0)
+                Log.i(TAG, "lucy volume ${(fraction * 100).toInt()}%")
+            }
+            "brightness" -> {
+                val fraction = (event["brightness"] as? Number)?.toDouble()?.coerceIn(0.05, 1.0) ?: return
+                window.attributes = window.attributes.apply { screenBrightness = fraction.toFloat() }
+                Log.i(TAG, "lucy brightness ${(fraction * 100).toInt()}%")
+            }
+            "health" -> sendLucyHealth()
+            else -> Log.i(TAG, "lucy command ignored: ${event["cmd"]}")
+        }
+    }
+
+    private fun sendLucyHealth() {
+        val battery = registerReceiver(null, android.content.IntentFilter(
+            android.content.Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0) (level * 100 / scale) else -1
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "dev"
+        lucy?.sendCommand(
+            """{"health":{"battery":$pct,"version":"$version","muted":${state == VoiceState.MUTED},"call":$inCall}}"""
+        )
     }
 
     private fun showTourCard(index: Int) {

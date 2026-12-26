@@ -327,15 +327,27 @@ class Daemon:
     # -- echo mode: transport proof with no pairing and no call ----------
 
     async def _echo_loop(self, link: PortalLink) -> None:
-        """Mic frames straight back to the speaker, plus level reports."""
+        """Mic frames straight back to the speaker, with byte counts."""
+        received = sent = dropped = 0
+        started = last_report = time.monotonic()
         try:
             async for frame in link.mic_frames():
+                received += len(frame)
                 try:
                     link.write(frame)
+                    sent += len(frame)
                 except OSError:
-                    pass  # portal behind; live audio drops, never queues
+                    dropped += len(frame)  # portal behind; live audio drops
+                now = time.monotonic()
+                if now - last_report >= 5:
+                    last_report = now
+                    log.info("echo: %d bytes up, %d down, %d dropped in %.0fs",
+                             received, sent, dropped, now - started)
         except LinkDown:
             pass
+        finally:
+            log.info("echo totals: %d bytes up, %d down, %d dropped",
+                     received, sent, dropped)
 
     # -- portal commands --------------------------------------------------
 
