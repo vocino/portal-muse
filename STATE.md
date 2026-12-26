@@ -442,6 +442,19 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
   text. Fixed (cancel + alpha reset first). Built, NOT installed
   — V asked for a calm screen; verify on next engagement.
 
+## Overnight park (Dec 25, 22:00)
+
+- V asked for calm: kiosk is HOME + foreground (ambient, night
+  dim), charm force-stopped, no daemon running, nothing speaks.
+- Wake FP so far: 0 in ~20 min of live kitchen conversation.
+  True positive still needs V's "hey lucy".
+- MORNING RESUME: install the built APK (race fix), set HOME to
+  charm, force-stop kiosk, start charm, start the daemon. Then:
+  wake proof with V, volume-ear check, breakage rest (wifi drop,
+  app kill), kitchen test.
+- V asks standing: say "hey lucy"; 5x volume-up; reply loudness;
+  Muse app peek at `portal-probe-1`.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
