@@ -198,20 +198,38 @@ No new pairing. The Portal rides Zetatech's existing homelink pairing
 Rachel pairing parked, C5 bridge parked as fallback hardware. Portal
 keeps its rehearsal Ember pairing untouched but unused.
 
-Wire plan: Portal app streams post-wake mic PCM over USB TCP to a new
-repo-owned Zetatech daemon; daemon runs STT (whisper on the RTX 2070),
-sends text via the musegadget local socket, returns Lucy's reply for
-captions + on-Portal TTS. Lucy drives Portal cards through narrow
-`portal.*` invoke commands added to the homelink executor (show timer,
-recipe, photo, list, volume, brightness, health). No shell, file, or
-intent surface on the Portal side. Wake word becomes Hey Lucy,
-on-device; waiting audio never leaves the Portal.
+Wire plan (corrected Dec 25: no STT/TTS pipeline — the upstream SDK
+has a realtime voice/video call client, `linux/README.md` Realtime
+voice + Video calls): repo-owned Zetatech daemon drives
+`musegadget VoiceCall`/`VideoCall` from the upstream checkout against
+the existing pairing, exact VM ID only, voice-only Noise transport
+alongside the untouched run service. Portal mic PCM streams over USB
+as the call's live input; reply PCM returns over USB to the Portal
+speaker (half duplex first, barge-in verified); Muse's H.264 access
+units forward over USB to Portal hardware decode. Captions, cards,
+and narrow device commands ride the existing text link. Wake word
+Hey Lucy runs local in the house (upstream detector contract or a
+Vosk spotter); waiting audio never leaves the house. Tokens never in
+argv, logs, or commits. One active call per VM: Portal call replacing
+a phone call is expected, handled gracefully.
+
+Upstream: muse-gadget-sdk main @ 1c26f96 (mirror updated Dec 25;
+was Oct 5). Daemon venv `lucy-voice/.venv` installs its `linux/`.
+Pairing store migrated for the new client (added the true node_id the
+tokens were issued for; backup `pairing.json.bak-dec25` beside it):
+state valid, VM lookup 200, run service untouched and healthy.
+
+Admission PROVEN Dec 25 20:00: WAV voice call on the exact leased VM
+ID admitted (`/voice/realtime` + readiness + Noise up), uploaded
+frames, ended `idle_timeout` on non-speech input, end-call acked,
+exit 0. No rejection. Speech round trip still owed (needs the Portal
+mic, the real path).
 
 ## Next
 
-1. USB TCP transport (adb reverse) + repo-owned Zetatech voice daemon.
-2. Portal mic stream + captions + TTS turn pipeline on EmberCharm.
-3. Narrow portal.* executor commands, deployed to the homelink service.
-4. Hey Lucy on-device wake (Vosk), gated on kitchen-noise metrics.
+1. ~~Admission probe~~ GREEN (see above).
+2. USB transport + daemon: Portal PCM in, reply PCM out, H.264 out.
+3. Portal audio/video ends + captions/state/cards on the text link.
+4. Hey Lucy local wake with pre-roll, gated on kitchen metrics.
 5. Charm-wide Lucy pass + screenshot every state on hardware.
 6. Breakage suite, then kitchen test with V.
