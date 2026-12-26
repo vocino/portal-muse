@@ -251,10 +251,27 @@ Hardware facts learned the hard way:
   Link captures 16 kHz native and upsamples to the link's 24 kHz in
   app (linear interp, SDK-precedented). Speaker at 24 kHz plays fine.
 
+## First live Portal-mic call PROVEN (Dec 25, TTS self-talk)
+
+Daemon call mode (sudo, exact VM ID) + Portal mic/speaker: call
+admitted in ~1.5 s, app LISTENING. Portal TTS asked "What time is
+it" through its own speaker; Lucy heard it via the Portal mic and
+replied correctly ("Eight thirty-five …"); reply PCM played on the
+Portal speaker (220,800 bytes ≈ 4.6 s through the HAL) with captions
+(final + deltas) and LISTENING/SPEAKING states cycling on screen.
+Echo re-verified after fixes (2.4 MB, 0 dropped, 0 underruns).
+
+Owed answers from this test: question→reply took ~23 s (endpointing
+in a loud room? characterize with real voice); 8 speaker underruns
+in the reply (prebuffer + 320 ms track buffer added, unverified on
+a live reply until the next call). UI-thread socket writes are now
+banned (sender executor) after they silently ate start/end_call.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).
 2. ~~USB transport + echo~~ GREEN (see above).
+3. ~~First live voice call~~ GREEN (see above).
 2. USB transport + daemon: Portal PCM in, reply PCM out, H.264 out.
 3. Portal audio/video ends + captions/state/cards on the text link.
 4. Hey Lucy local wake with pre-roll, gated on kitchen metrics.
