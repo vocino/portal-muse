@@ -171,16 +171,47 @@ nothing from it now). UI refinement needs the Ember app SOURCE on
 this machine (only the APK + decompilation live here). First change once
 source lands: the colon-gate fix, then interface passes.
 
+## Setup gates from wobsoriano research (Dec 25, evening)
+
+Deep-read wobsoriano/portal-muse (`docs/portal-muse-research.md`) and
+ported the onboarding/connection wins into `android/` with zero new
+deps: gated Token → Name → Pair → HeyEmber setup (persisted, resumed),
+in-app token entry (validated, masked, keyboard-Done + adb), live pair
+line with retry, connection rail + honest ambient line, secret-free
+diagnostics. All proven on the Portal with screenshots + tap/keyboard
+proof; device left reset to first run with no credentials stored. Old
+kiosk untouched (still default HOME; its watchdog re-takes foreground,
+`pm disable` refused from shell). Deferred to backend work: DirectGatt
+BLE, Vosk wake engine, MuseCore/AskState/CallGate port, overlay bar,
+settings, probe app.
+
 ## Direct USB adb (Dec 25, evening)
 
 Portal now on direct USB adb (authorized) as well as network adb;
 USB is the fast path from here. C5 unplugged (no /dev/ttyACM* or
 ttyUSB*), consistent with the parked bridge.
 
+## Pivot (Dec 25, V approved): Lucy lives on the Portal
+
+No new pairing. The Portal rides Zetatech's existing homelink pairing
+(musegadget service, paired + registered) over the USB-C link. Ember +
+Rachel pairing parked, C5 bridge parked as fallback hardware. Portal
+keeps its rehearsal Ember pairing untouched but unused.
+
+Wire plan: Portal app streams post-wake mic PCM over USB TCP to a new
+repo-owned Zetatech daemon; daemon runs STT (whisper on the RTX 2070),
+sends text via the musegadget local socket, returns Lucy's reply for
+captions + on-Portal TTS. Lucy drives Portal cards through narrow
+`portal.*` invoke commands added to the homelink executor (show timer,
+recipe, photo, list, volume, brightness, health). No shell, file, or
+intent surface on the Portal side. Wake word becomes Hey Lucy,
+on-device; waiting audio never leaves the Portal.
+
 ## Next
 
-1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
-2. Flash stock control onto second C5, pair-tap in Muse app (control).
-3. Fresh bridge firmware: stock + fixed BLE name + Portal POST + RAM-only
-   token handling. No Bluedroid, no adv truncation.
-4. Full chain, breakage suite, test-account rehearsal with voice + captions + wake.
+1. USB TCP transport (adb reverse) + repo-owned Zetatech voice daemon.
+2. Portal mic stream + captions + TTS turn pipeline on EmberCharm.
+3. Narrow portal.* executor commands, deployed to the homelink service.
+4. Hey Lucy on-device wake (Vosk), gated on kitchen-noise metrics.
+5. Charm-wide Lucy pass + screenshot every state on hardware.
+6. Breakage suite, then kitchen test with V.
