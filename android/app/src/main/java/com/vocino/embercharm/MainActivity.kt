@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var recordPausedAt = 0L
     private var recordTick: Runnable? = null
     private var activeCard: String? = null
+    private var photoGen = 0
     private var timerEndsAt = 0L
     private var timerRemainingMs = 0L
     private var timerLabel = ""
@@ -238,6 +239,7 @@ class MainActivity : Activity() {
             )
             "recipe" -> showRecipeCard(intent)
             "facts" -> showFactsCard(intent)
+            "photo" -> showPhotoCard(intent)
             "approval" -> showApprovalCard(intent)
             "refine" -> refineCard(intent)
             "clear" -> clearCard()
@@ -691,6 +693,61 @@ class MainActivity : Activity() {
             }
             Log.i(TAG, "facts card: $count rows")
         }
+    }
+
+    private fun showPhotoCard(intent: Intent) {
+        activeCard = "photo"
+        val url = intent.getStringExtra("url").orEmpty()
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            Log.i(TAG, "photo card ignored: bad url")
+            return
+        }
+        val card = mountCard(R.layout.card_photo)
+        card.findViewById<TextView>(R.id.photoCaption).text =
+            intent.getStringExtra("caption") ?: ""
+        card.findViewById<Button>(R.id.photoDismiss).setOnClickListener {
+            Log.i(TAG, "photo dismissed")
+            clearCard()
+        }
+        photoGen++
+        val mine = photoGen
+        Thread {
+            val bitmap = fetchPhoto(url)
+            runOnUiThread {
+                if (mine != photoGen || activeCard != "photo") return@runOnUiThread
+                if (bitmap != null) {
+                    card.findViewById<android.widget.ImageView>(R.id.photoImage)
+                        .setImageBitmap(bitmap)
+                    Log.i(TAG, "photo shown (${bitmap.width}x${bitmap.height})")
+                } else {
+                    card.findViewById<TextView>(R.id.photoCaption).text =
+                        "Couldn't load that photo."
+                    Log.i(TAG, "photo fetch failed")
+                }
+            }
+        }.start()
+    }
+
+    private fun fetchPhoto(url: String): android.graphics.Bitmap? {
+        // Plain download, capped: no cache, no cookies, one photo at a time.
+        return runCatching {
+            val connection = java.net.URL(url).openConnection()
+                as java.net.HttpURLConnection
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.instanceFollowRedirects = true
+            connection.connect()
+            if (connection.responseCode !in 200..299) return@runCatching null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            if (bytes.size > 10 * 1024 * 1024) return@runCatching null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 800) sample *= 2
+            android.graphics.BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull()
     }
 
     private fun addScoreHeader(rows: LinearLayout) {
@@ -1349,6 +1406,16 @@ class MainActivity : Activity() {
     }
 
     private fun onLucyEvent(event: Map<String, Any?>) {
+        // Cards and device commands win over the live-caption shortcut
+        // below: a photo card carries its own caption key.
+        if (event.containsKey("card")) {
+            lucyCard(event)
+            return
+        }
+        if (event.containsKey("cmd")) {
+            lucyDeviceCommand(event)
+            return
+        }
         event["caption"]?.let { text ->
             lastCaption = text.toString()
             val partial = findViewById<TextView>(R.id.partialCaption)
@@ -1395,8 +1462,6 @@ class MainActivity : Activity() {
                 setState(VoiceState.ERROR, title = "Couldn't reach Lucy.",
                     body = event["error"]?.toString().orEmpty(), action = "Try again")
             }
-            event.containsKey("card") -> lucyCard(event)
-            event.containsKey("cmd") -> lucyDeviceCommand(event)
         }
     }
 
@@ -1424,6 +1489,7 @@ class MainActivity : Activity() {
             "timer" -> showTimerCard(str("label").ifEmpty { "Timer" }, num("seconds").coerceAtLeast(1))
             "recipe" -> showRecipeCard(intent)
             "facts", "list", "score" -> showFactsCard(intent)
+            "photo" -> showPhotoCard(intent)
             "clear" -> clearCard()
             else -> Log.i(TAG, "lucy card ignored: ${event["card"]}")
         }

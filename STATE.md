@@ -308,6 +308,42 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
 - Screen target: docs/portal-lucy-screen-mockup.webp — Lucy center,
   status top-left, clock top-right, captions bottom-center bubble.
 
+## Device commands (Dec 25, night) — GREEN at the layers
+
+- Chain: homelink Executor `portal.*` -> lucyd localhost :18701 ->
+  Portal JSON_DOWN -> card on screen. Health round-trips back.
+- Daemon: card port with per-command validation (seconds 1..86400,
+  volume 0..1, brightness 0.05..1, http(s) photo URLs), health
+  request/waiter plumbing, per-command logging. 9 card tests.
+- Homelink: `portal_forward.py` (stdlib-only, 8 specs + TCP relay)
+  deployed to the service venv; executor.py gained a 3-line hook
+  (import, spec merge, `portal.*` dispatch). Service restarted,
+  Noise re-established, registered. 4 forward tests.
+- Portal: photo card (capped download, downsampled, dismiss),
+  `photo` dispatch in lucyCard. BUG FOUND + FIXED: onLucyEvent's
+  live-caption shortcut (`event["caption"]`, early return) swallowed
+  every card carrying a caption key — photo events vanished while
+  the daemon reported ok. Cards/cmds now dispatch first.
+- Proven on hardware: timer card (counting, screenshot), photo card
+  (800x800 fetched + rendered, screenshot), health
+  (battery/version/mute/call), clear_card. 25/25 daemon tests green.
+- Voice E2E (Lucy invoking `portal.*` from speech) waits on the mic.
+
+## Mic dead (Dec 25, night) — V GATE
+
+- 30 s of recorded mic PCM during TTS: rms 1.0, peak <= 5 the whole
+  way. The mic delivers digital zeros — not TTS, not transport.
+- Worked 20:56 (two turns w/ captions), dead by 20:59 with no
+  software change in between; transport verified after (1.9 MB echo,
+  0 dropped). Prime suspect: the physical mic-mute switch — V was
+  in the kitchen in that window. Second: HAL wedge (reboot clears).
+- Turn cliff explained: no mic audio, no turns. Volume (lowered to
+  6/18 for V) was not the cause. Voice calls still admit fine.
+- ASK V: is the Portal's mic-mute slider on? If off and mic still
+  zeros after a Portal reboot, the mic path needs deeper work.
+- Call sessions learned (suffixes only): sess 730d24 then 015892,
+  thread 3c85f0 stable across calls. Temp probe reverted.
+
 ## Next
 
 1. ~~Admission probe~~ GREEN (see above).

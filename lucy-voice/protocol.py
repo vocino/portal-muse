@@ -19,6 +19,7 @@ from __future__ import annotations
 import struct
 
 PORT = 18700
+CARD_PORT = 18701
 
 MIC_UP = 0x01       # Portal -> daemon: mic PCM16LE mono 24 kHz
 SPKR_DOWN = 0x02    # daemon -> Portal: speaker PCM16LE mono 24 kHz

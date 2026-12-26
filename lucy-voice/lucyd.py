@@ -298,12 +298,113 @@ class Daemon:
         self.link: PortalLink | None = None
         self._call_task: asyncio.Task | None = None
         self._call_id = 0
+        self._health_waiters: list[asyncio.Future] = []
 
     async def serve(self) -> None:
-        server = await asyncio.start_server(self._accept, "127.0.0.1", protocol.PORT)
+        portal = await asyncio.start_server(self._accept, "127.0.0.1", protocol.PORT)
         log.info("listening on 127.0.0.1:%d (portal reaches it via adb reverse)", protocol.PORT)
-        async with server:
-            await server.serve_forever()
+        cards = await asyncio.start_server(self._accept_card, "127.0.0.1", protocol.CARD_PORT)
+        log.info("card commands on 127.0.0.1:%d (localhost only)", protocol.CARD_PORT)
+        async with portal, cards:
+            await asyncio.gather(portal.serve_forever(), cards.serve_forever())
+
+    # -- card commands: homelink executor -> portal screen ----------------
+    # Localhost only. One JSON object per line, one reply per line:
+    # {"cmd": "portal.show_timer", "label": "...", "seconds": N}
+    # -> {"ok": true} once queued, or {"ok": false, "error": ...}.
+
+    async def _accept_card(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            line = await asyncio.wait_for(reader.readline(), 10)
+        except (asyncio.TimeoutError, ConnectionError):
+            writer.close()
+            return
+        try:
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError("not an object")
+        except ValueError:
+            reply: dict = {"ok": False, "error": "malformed json"}
+        else:
+            reply = await self._card_command(request)
+        try:
+            writer.write((json.dumps(reply) + "\n").encode())
+            await writer.drain()
+        except ConnectionError:
+            pass
+        writer.close()
+
+    async def _card_command(self, request: dict) -> dict:
+        link = self.link
+        command = request.get("cmd")
+        if link is None or not link.alive:
+            log.info("card %s: portal unreachable", command)
+            return {"ok": False, "error": "portal unreachable"}
+        if command == "portal.health":
+            return await self._portal_health(link)
+        if command == "portal.show_timer":
+            try:
+                seconds = int(request["seconds"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "seconds must be an integer"}
+            if not 1 <= seconds <= 24 * 3600:
+                return {"ok": False, "error": "seconds out of range 1..86400"}
+            link.send_json({"card": "timer", "label": str(request.get("label", "Timer"))[:80],
+                            "seconds": seconds})
+        elif command == "portal.show_recipe":
+            link.send_json({"card": "recipe", "title": str(request.get("title", ""))[:120],
+                            "steps": str(request.get("steps", ""))[:4000]})
+        elif command == "portal.show_list":
+            link.send_json({"card": "facts", "title": str(request.get("title", ""))[:120],
+                            "items": str(request.get("items", ""))[:4000]})
+        elif command == "portal.show_photo":
+            url = str(request.get("url", ""))
+            if not url.startswith(("https://", "http://")) or len(url) > 2048:
+                return {"ok": False, "error": "url must be http(s), under 2048 chars"}
+            link.send_json({"card": "photo", "url": url,
+                            "caption": str(request.get("caption", ""))[:200]})
+        elif command == "portal.set_volume":
+            try:
+                volume = float(request["volume"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "volume must be a number"}
+            if not 0.0 <= volume <= 1.0:
+                return {"ok": False, "error": "volume out of range 0..1"}
+            link.send_json({"cmd": "volume", "volume": volume})
+        elif command == "portal.set_brightness":
+            try:
+                brightness = float(request["brightness"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "brightness must be a number"}
+            if not 0.05 <= brightness <= 1.0:
+                return {"ok": False, "error": "brightness out of range 0.05..1"}
+            link.send_json({"cmd": "brightness", "brightness": brightness})
+        elif command == "portal.clear_card":
+            link.send_json({"card": "clear"})
+        else:
+            log.info("card %s: unknown command", command)
+            return {"ok": False, "error": f"unknown card command: {command}"}
+        log.info("card %s: sent to portal", command)
+        return {"ok": True}
+
+    async def _portal_health(self, link: PortalLink) -> dict:
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future = loop.create_future()
+        self._health_waiters.append(waiter)
+        link.send_json({"cmd": "health"})
+        try:
+            report = await asyncio.wait_for(asyncio.shield(waiter), 8)
+        except asyncio.TimeoutError:
+            return {"ok": False, "error": "portal health timed out"}
+        finally:
+            if waiter in self._health_waiters:
+                self._health_waiters.remove(waiter)
+        return {"ok": True, "portal": report}
+
+    def _on_health_report(self, report: dict) -> None:
+        for waiter in list(self._health_waiters):
+            if not waiter.done():
+                waiter.set_result(report)
 
     async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         old = self.link
@@ -331,9 +432,15 @@ class Daemon:
         """Mic frames straight back to the speaker, with byte counts."""
         received = sent = dropped = 0
         started = last_report = time.monotonic()
+        record = None
+        if self.args.record_mic:
+            record = open(self.args.record_mic, "wb")
+            log.info("echo: recording portal mic to %s", self.args.record_mic)
         try:
             async for frame in link.mic_frames():
                 received += len(frame)
+                if record is not None:
+                    record.write(frame)
                 try:
                     link.write(frame)
                     sent += len(frame)
@@ -347,12 +454,16 @@ class Daemon:
         except LinkDown:
             pass
         finally:
+            if record is not None:
+                record.close()
             log.info("echo totals: %d bytes up, %d down, %d dropped",
                      received, sent, dropped)
 
     # -- portal commands --------------------------------------------------
 
     def _command(self, link: PortalLink, message: dict) -> None:
+        if isinstance(message.get("health"), dict):
+            self._on_health_report(message["health"])
         command = message.get("cmd")
         if command == "start_call":
             if self._call_task is None or self._call_task.done():
@@ -531,6 +642,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Lucy voice daemon")
     parser.add_argument("--echo", action="store_true",
                         help="loop portal mic back to its speaker; no pairing, no call")
+    parser.add_argument("--record-mic", default=None, metavar="FILE",
+                        help="in echo mode, also dump raw portal mic PCM16 to FILE")
     parser.add_argument("--video", action="store_true", help="video calls (needs libopus)")
     parser.add_argument("--vm-id-file", default=None,
                         help="file holding the exact leased VM ID (default: local-config/vm-id.txt)")
