@@ -8,9 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.InputType
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -46,9 +43,8 @@ class MainActivity : Activity() {
 
     private val ui = Handler(Looper.getMainLooper())
     private var state = VoiceState.IDLE
-    private var micThread: Thread? = null
-    private var returnToIdle: Runnable? = null
     private var demoLevel: Float? = null
+    private var returnToIdle: Runnable? = null
     private var recordStartAt = 0L
     private var recordPausedAt = 0L
     private var recordTick: Runnable? = null
@@ -66,8 +62,7 @@ class MainActivity : Activity() {
     private var showToken = false
     private var speaker: Speaker? = null
     private var lucy: LucyLink? = null
-    private var resumed = false
-    private var linkMic = false
+    private var micFeed: MicFeed? = null
     private var inCall = false
     private var lastCaption = ""
     private var lucyVideo: LucyVideo? = null
@@ -87,6 +82,7 @@ class MainActivity : Activity() {
         settings = EmberSettings(this)
         speaker = Speaker(this)
         startLucyLink()
+        startMicFeed()
         wireVideoSurface()
         hideSystemBars()
         wireOrbGestures()
@@ -143,16 +139,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        resumed = true
         hideSystemBars()
         ui.post(clockTick)
-        if (!linkMic) startMic()
     }
 
     override fun onPause() {
-        resumed = false
         ui.removeCallbacks(clockTick)
-        stopMic()
         speaker?.stop()
         super.onPause()
     }
@@ -160,6 +152,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         stopVideoDecoder()
         videoWanted = false
+        micFeed?.stop()
+        micFeed = null
         lucy?.stop()
         lucy = null
         speaker?.shutdown()
@@ -267,7 +261,7 @@ class MainActivity : Activity() {
     ) {
         returnToIdle?.let { ui.removeCallbacks(it) }
         returnToIdle = null
-        lucy?.muted = (next == VoiceState.MUTED)
+        micFeed?.framesLive = (next != VoiceState.MUTED)
         val enteringListening = next == VoiceState.LISTENING && state != VoiceState.LISTENING
         val enteringError = next == VoiceState.ERROR && state != VoiceState.ERROR
         val enteringMuted = next == VoiceState.MUTED && state != VoiceState.MUTED
@@ -1283,24 +1277,28 @@ class MainActivity : Activity() {
                 }
             }
         }
-        link.onMicActive = { active ->
-            linkMic = active
-            if (active) {
-                ui.post { stopMic() }
-            } else if (resumed) {
-                ui.post { startMic() }
-            }
-        }
-        link.onLevel = { level ->
-            ui.post {
-                findViewById<LevelBarView>(R.id.levelBar)?.level = level
-                val orb = findViewById<EmberOrbView>(R.id.orb)
-                if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = level
-            }
-        }
         link.onEvent = { event -> ui.post { onLucyEvent(event) } }
         link.onVideoUnit = { unit -> lucyVideo?.feed(unit) }
         link.start()
+    }
+
+    private fun startMicFeed() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "mic permission missing; feed parked")
+            return
+        }
+        val feed = MicFeed()
+        micFeed = feed
+        feed.onLevel = { level ->
+            val shown = demoLevel ?: level
+            ui.post {
+                findViewById<LevelBarView>(R.id.levelBar)?.level = shown
+                val orb = findViewById<EmberOrbView>(R.id.orb)
+                if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = shown
+            }
+        }
+        feed.onFrames = { shorts, n -> lucy?.feedPcm16k(shorts, n) }
+        feed.start()
     }
 
     private fun wireVideoSurface() {
@@ -1545,96 +1543,7 @@ class MainActivity : Activity() {
             SimpleDateFormat("EEE, MMM d", Locale.US).format(now)
     }
 
-    // ---------- live mic level (room RMS only, never content) ----------
-
-    private fun startMic() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Log.w(TAG, "mic permission missing; level meter parked at 0")
-            return
-        }
-        if (micThread != null) return
-        val rate = 16000
-        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (minBuf <= 0) {
-            Log.w(TAG, "no mic buffer size; meter parked")
-            return
-        }
-        val rec = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.MIC, rate,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                minBuf * 2,
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "mic open failed: ${e.javaClass.simpleName}")
-            return
-        }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            Log.w(TAG, "mic not initialized; meter parked")
-            rec.release()
-            return
-        }
-        Log.i(TAG, "mic starting 16k mono")
-        val thread = Thread({
-            val buf = ShortArray(1024)
-            var smooth = 0f
-            var logAt = 0L
-            var starvedAt = 0L
-            try {
-                rec.startRecording()
-                Log.i(TAG, "mic recording")
-                while (!Thread.currentThread().isInterrupted) {
-                    // Non-blocking: a starved recorder must report, never hang.
-                    val n = rec.read(buf, 0, buf.size, AudioRecord.READ_NON_BLOCKING)
-                    if (n <= 0) {
-                        val now = System.currentTimeMillis()
-                        if (starvedAt == 0L) starvedAt = now
-                        if (now - starvedAt > 5000 && now - logAt > 1000) {
-                            logAt = now
-                            Log.w(TAG, "mic starved %.0fs (contended?)".format((now - starvedAt) / 1000f))
-                        }
-                        try {
-                            Thread.sleep(10)
-                        } catch (ie: InterruptedException) {
-                            break
-                        }
-                        continue
-                    }
-                    starvedAt = 0L
-                    var sum = 0.0
-                    for (i in 0 until n) sum += buf[i] * buf[i].toDouble()
-                    val rms = sqrt(sum / n).toFloat()
-                    smooth += ((rms / 1000f).coerceIn(0f, 1f) - smooth) * 0.3f
-                    val now = System.currentTimeMillis()
-                    if (now - logAt > 1000) {
-                        logAt = now
-                        Log.i(TAG, "mic rms=%.1f level=%.2f".format(rms, smooth))
-                    }
-                    val level = demoLevel ?: smooth
-                    ui.post {
-                        findViewById<LevelBarView>(R.id.levelBar)?.level = level
-                        val orb = findViewById<EmberOrbView>(R.id.orb)
-                        if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = level
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "mic loop ended: ${e.javaClass.simpleName}")
-            } finally {
-                try {
-                    rec.stop()
-                } catch (ignored: Exception) {
-                }
-                rec.release()
-            }
-        }, "mic-level")
-        micThread = thread
-        thread.start()
-    }
-
-    private fun stopMic() {
-        micThread?.interrupt()
-        micThread = null
-    }
+    // ---------- live mic level: MicFeed, the single recorder (see it) ----------
 
     companion object {
         private const val TAG = "EmberCharm"
