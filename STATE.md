@@ -163,6 +163,15 @@ cannot work until the app is fixed. Fix: one line in GadgetAuth.kt on
 the PC (drop the colon requirement), rebuild with the same signing key
 so the stored pair survives, reinstall.
 
+## Bridge parked, Portal UI track opens (Dec 25, evening)
+
+User call: park the C5 bridge (official HomeLink device may replace it
+later). Portal stays paired and untouched; dev panel toggled off; Tree
+clean. C5 safe to unplug or leave (harmless either way, Portal needs
+nothing from it now). UI refinement needs the Ember app SOURCE on
+Zetatech (only the APK + decompilation live here). First change once
+source lands: the colon-gate fix, then interface passes.
+
 ## Next
 
 1. Bridge C5 back on USB -> capture old-firmware boot log (record only).
