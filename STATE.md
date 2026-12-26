@@ -9,9 +9,15 @@ imported; rebuilding from the stock Gadget SDK on this machine.
 - Portal (aloha): USB `2ec6:1804`, adb authorized, Android 9 / SDK 28.
   Ember `com.vocino.emberportal` v0.5.0 is default HOME and foreground.
   `_emberprovision._tcp` resolves on kitchen LAN; receiver port accepts TCP.
-- Bridge XIAO ESP32-C5 (old firmware): enumerated once as `/dev/ttyACM0`
-  (usb 1-11.2), then dropped on replug and has not come back.
-  Waiting on cable/port check. Old firmware left untouched on it.
+- Bridge XIAO ESP32-C5 (old firmware): `/dev/ttyACM0` (usb 1-11.2).
+  Back after a port swap moved the bad USB path to the Portal side.
+  Serial captured: boots clean, GATT ready, advertising with a MAC-derived
+  name (NOT the EMBR01 of the Dec 24 notes — this flash never got the fixed
+  name), mfg flag 0x02 live, console works (help/wifi/plog/pair.confirm),
+  plog shows only a clean boot, kitchen Wi-Fi stored in NVS. No panic, no
+  adv-truncation warning in this boot. Old firmware left untouched on it.
+- Portal USB went missing in the same swap (one bad cable/port path shared
+  between the two devices). adb + Portal app last verified healthy before it.
 - Second XIAO ESP32-C5 (control): not yet plugged in.
 
 ## Toolchain (this workspace)
