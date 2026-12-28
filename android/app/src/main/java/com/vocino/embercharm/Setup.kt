@@ -4,14 +4,14 @@ package com.vocino.embercharm
  * First-run steps, in order. Adapted from wobsoriano/portal-muse's SetupFlow:
  * Token and Name are real gates our walkthrough lacked (it opened straight
  * at a pairing code with nowhere to put the SDK token). Pair covers the
- * device-led code/account/confirm/wifi chain; HeyEmber covers the privacy
+ * device-led code/account/confirm/wifi chain; HeyLucy covers the privacy
  * step. Connected/tour/starters follow outside the gated flow.
  */
 enum class SetupStep {
     Token,
     Name,
     Pair,
-    HeyEmber,
+    HeyLucy,
 }
 
 /** How far the user got through setup; kept so a restart resumes where they left off. */
@@ -47,7 +47,7 @@ val SetupFacts.screen: SetupScreen
         !hasToken -> SetupScreen.Setup(SetupStep.Token)
         paired == null -> SetupScreen.Loading
         !paired -> SetupScreen.Setup(if (named) SetupStep.Pair else SetupStep.Name)
-        progress == SetupProgress.Started -> SetupScreen.Setup(SetupStep.HeyEmber)
+        progress == SetupProgress.Started -> SetupScreen.Setup(SetupStep.HeyLucy)
         else -> SetupScreen.Home
     }
 

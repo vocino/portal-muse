@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fake Ember Portal receiver for bridge plumbing tests. Synthetic only.
+"""Fake Portal receiver for bridge plumbing tests. Synthetic only.
 
 Serves POST /provision on 0.0.0.0:PORT. Logs field PRESENCE, never values.
 Usage: fake_portal_server.py [PORT] [ok|reject]; expected code via $FAKE_CODE.

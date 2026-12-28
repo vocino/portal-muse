@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three zones, 1280x800 reference. Weights keep 360/600/320 proportions.
-     Overlays (night dim, recording banner) float above the zones. -->
+<!-- One centered column on true black, 1280x800: status/clock top bar,
+     Lucy presence center, stage below, timers/tasks along the bottom.
+     Call, card, dim and banner overlays float above the column. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -9,71 +10,117 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="horizontal"
-        android:weightSum="1280">
+        android:orientation="vertical"
+        android:paddingLeft="56dp"
+        android:paddingRight="56dp">
 
-        <!-- Left avatar rail -->
+        <!-- Top bar: status left, clock right. Mirrors the call screen. -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="360"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="48dp">
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="36dp"
+            android:orientation="horizontal">
 
-            <com.vocino.embercharm.EmberOrbView
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/connectionLine"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="● Starting…"
+                    android:textColor="@color/secondary"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/statePill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/pill_background"
+                    android:paddingLeft="24dp"
+                    android:paddingTop="12dp"
+                    android:paddingRight="24dp"
+                    android:paddingBottom="12dp"
+                    android:text="IDLE"
+                    android:textColor="@color/secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/clock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/cream"
+                    android:textSize="72sp" />
+
+                <TextView
+                    android:id="@+id/date"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/secondary"
+                    android:textSize="24sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Presence: Lucy, centered. The orb is square so she stays round. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <com.vocino.embercharm.LucyOrbView
                 android:id="@+id/orb"
-                android:layout_width="264dp"
-                android:layout_height="400dp" />
+                android:layout_width="240dp"
+                android:layout_height="240dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Lucy"
+                android:textColor="@color/cream"
+                android:textSize="40sp" />
+
+            <com.vocino.embercharm.LevelBarView
+                android:id="@+id/levelBar"
+                android:layout_width="240dp"
+                android:layout_height="8dp"
+                android:layout_marginTop="16dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/partialCaption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="12dp"
                 android:gravity="center"
                 android:lineSpacingMultiplier="1.25"
                 android:maxLines="2"
-                android:minHeight="70dp"
+                android:minHeight="64dp"
                 android:textColor="@color/cream"
                 android:textSize="28sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:lineSpacingMultiplier="1.25"
-                android:text="Ember"
-                android:textColor="@color/cream"
-                android:textSize="44sp" />
-
-            <TextView
-                android:id="@+id/statePill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/pill_background"
-                android:paddingLeft="24dp"
-                android:paddingTop="12dp"
-                android:paddingRight="24dp"
-                android:paddingBottom="12dp"
-                android:text="IDLE"
-                android:textColor="@color/secondary"
-                android:textSize="22sp" />
-
-            <com.vocino.embercharm.LevelBarView
-                android:id="@+id/levelBar"
-                android:layout_width="264dp"
-                android:layout_height="8dp"
-                android:layout_marginTop="24dp"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/cameraPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/pill_background"
                 android:paddingLeft="24dp"
                 android:paddingTop="12dp"
@@ -84,12 +131,12 @@
                 android:textSize="22sp"
                 android:visibility="gone" />
         </LinearLayout>
-
-        <!-- Center card stage -->
+        <!-- Stage: greeting, setup, and the card mount point. The dim
+             sibling covers exactly this zone while listening. -->
         <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="600">
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
             <LinearLayout
                 android:id="@+id/stage"
@@ -97,7 +144,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="48dp">
+                android:paddingLeft="96dp"
+                android:paddingRight="96dp">
 
                 <TextView
                     android:id="@+id/stepDots"
@@ -132,11 +180,11 @@
                     android:id="@+id/stageBody"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="20dp"
                     android:gravity="center"
                     android:lineSpacingMultiplier="1.25"
                     android:textColor="@color/secondary"
-                    android:textSize="30sp" />
+                    android:textSize="28sp" />
 
                 <EditText
                     android:id="@+id/setupInput"
@@ -236,12 +284,6 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <FrameLayout
-                android:id="@+id/cardStage"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
             <View
                 android:id="@+id/stageDim"
                 android:layout_width="match_parent"
@@ -250,49 +292,18 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Right ambient rail -->
+        <!-- Bottom strip: timers and tasks within thumb-free view. -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="320"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="48dp">
-
-            <TextView
-                android:id="@+id/clock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFeatureSettings="tnum"
-                android:lineSpacingMultiplier="1.25"
-                android:textColor="@color/cream"
-                android:textSize="96sp" />
-
-            <TextView
-                android:id="@+id/date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:lineSpacingMultiplier="1.25"
-                android:singleLine="true"
-                android:textColor="@color/secondary"
-                android:textSize="24sp" />
-
-            <TextView
-                android:id="@+id/connectionLine"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:gravity="center"
-                android:text="● Starting…"
-                android:textColor="@color/secondary"
-                android:textSize="22sp" />
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="28dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/timerPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
                 android:background="@drawable/pill_background"
                 android:paddingLeft="24dp"
                 android:paddingTop="12dp"
@@ -304,26 +315,49 @@
 
             <LinearLayout
                 android:id="@+id/taskList"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:orientation="vertical" />
+                android:layout_marginLeft="24dp"
+                android:layout_weight="1"
+                android:orientation="horizontal" />
         </LinearLayout>
     </LinearLayout>
+    <!-- Card stage: full-height center overlay, so tall cards (timers,
+         recipes) never clip against the stage zone. -->
+    <FrameLayout
+        android:id="@+id/cardStage"
+        android:layout_width="760dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="center_horizontal"
+        android:paddingTop="120dp"
+        android:paddingBottom="120dp"
+        android:visibility="gone" />
 
-    <!-- Video call overlay: full-screen remote video above the zones,
-         below dim and banner. Caption strip + state pill float on top. -->
+    <!-- Video call overlay: Lucy in a square bust viewport on true
+         black — the portrait stream overscans the square, so the crop
+         is face-first and nothing is stretched. Captions + state pill
+         + clock float above. -->
     <FrameLayout
         android:id="@+id/videoOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/void_black"
+        android:background="@color/stream_backdrop"
         android:visibility="gone">
 
-        <SurfaceView
-            android:id="@+id/videoSurface"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+        <FrameLayout
+            android:id="@+id/videoViewport"
+            android:background="@color/stream_backdrop"
+            android:layout_width="800dp"
+            android:layout_height="800dp"
+            android:layout_gravity="center">
+
+            <SurfaceView
+                android:id="@+id/videoSurface"
+                android:layout_width="800dp"
+                android:layout_height="1371dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="-80dp" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/videoPill"
@@ -342,14 +376,27 @@
             android:visibility="gone" />
 
         <TextView
-            android:id="@+id/videoCaption"
-            android:layout_width="match_parent"
+            android:id="@+id/videoClock"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
+            android:layout_gravity="top|right"
             android:layout_margin="48dp"
+            android:fontFeatureSettings="tnum"
+            android:gravity="right"
+            android:textColor="@color/on_stream"
+            android:textSize="64sp" />
+
+        <TextView
+            android:id="@+id/videoCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_margin="48dp"
+            android:background="@drawable/caption_bubble"
             android:gravity="center"
             android:lineSpacingMultiplier="1.25"
             android:maxLines="2"
+            android:maxWidth="900dp"
             android:textColor="@color/cream"
             android:textSize="28sp"
             android:textStyle="bold"
@@ -364,13 +411,12 @@
         android:background="#D90A0908"
         android:visibility="gone" />
 
-    <!-- Recording banner: avatar rail + stage only, so the clock rail
-         stays visible. Yellow reserved for recording only. -->
+    <!-- Recording banner: full width. Yellow reserved for recording. -->
     <LinearLayout
         android:id="@+id/recordingBanner"
-        android:layout_width="960dp"
+        android:layout_width="match_parent"
         android:layout_height="120dp"
-        android:layout_gravity="top|start"
+        android:layout_gravity="top"
         android:background="@color/recording_yellow"
         android:gravity="center_vertical"
         android:orientation="horizontal"

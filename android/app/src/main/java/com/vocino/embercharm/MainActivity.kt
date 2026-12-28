@@ -57,7 +57,7 @@ class MainActivity : Activity() {
     private var timerTick: Runnable? = null
     private val tasks = mutableListOf<Pair<String, String>>()
     private var pairCode = "482916"
-    private lateinit var settings: EmberSettings
+    private lateinit var settings: LucySettings
     private var connection = ConnectionStatus()
     private var pairLink: PairStatus? = null
     private var showToken = false
@@ -80,8 +80,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Desk device on mains power: the screen is the presence. Doze
+        // would blank Lucy mid-day; night dimming is a visual state,
+        // not screen-off.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_main)
-        settings = EmberSettings(this)
+        settings = LucySettings(this)
         speaker = Speaker(this)
         startLucyLink()
         startMicFeed()
@@ -100,25 +104,32 @@ class MainActivity : Activity() {
     }
 
     private fun wireOrbGestures() {
-        val orb = findViewById<EmberOrbView>(R.id.orb)
+        val orb = findViewById<LucyOrbView>(R.id.orb)
         val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
                 return true
             }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                // The one button: tap toggles mute. Guarded to ambient —
-                // mid-conversation or mid-setup a tap only acknowledges,
-                // never steals the state.
+                // Tap to ask: in ambient, a tap starts the call — the
+                // on-screen promise ("tap to ask") is literally true.
+                // Mute lives one state away (tap while muted unmutes);
+                // mid-conversation or mid-setup a tap only acknowledges.
                 if (state == VoiceState.MUTED) {
-                    Log.i(TAG, "ember tapped; unmuting")
+                    Log.i(TAG, "lucy tapped; unmuting")
                     setState(VoiceState.IDLE)
                     orb.react()
-                    Log.i(TAG, "ember is back")
+                    Log.i(TAG, "lucy is back")
                 } else if (state == VoiceState.IDLE) {
-                    Log.i(TAG, "ember tapped; muting")
-                    setState(VoiceState.MUTED)
+                    if (lucy?.linked == true) {
+                        Log.i(TAG, "lucy tapped; starting call")
+                        setState(VoiceState.LISTENING, caption = "")
+                        lucy?.startCall()
+                    } else {
+                        Log.i(TAG, "lucy tapped; link down, muting instead")
+                        setState(VoiceState.MUTED)
+                    }
                 } else {
-                    Log.i(TAG, "ember tapped")
+                    Log.i(TAG, "lucy tapped")
                     orb.react()
                 }
                 return true
@@ -127,7 +138,7 @@ class MainActivity : Activity() {
                 e1: MotionEvent?, e2: MotionEvent,
                 velocityX: Float, velocityY: Float,
             ): Boolean {
-                Log.i(TAG, "ember tumbled")
+                Log.i(TAG, "lucy tumbled")
                 orb.tumble()
                 return true
             }
@@ -204,12 +215,12 @@ class MainActivity : Activity() {
         intent.getStringExtra("tasks")?.let { renderTasks(it) }
         intent.getStringExtra("pair")?.let { showPairStep(it, intent) }
         if (intent.hasExtra("blink")) {
-            findViewById<EmberOrbView>(R.id.orb)?.blink()
-            Log.i(TAG, "ember blinks")
+            findViewById<LucyOrbView>(R.id.orb)?.blink()
+            Log.i(TAG, "lucy blinks")
         }
         if (intent.hasExtra("glance")) {
-            findViewById<EmberOrbView>(R.id.orb)?.glance()
-            Log.i(TAG, "ember glances at the card")
+            findViewById<LucyOrbView>(R.id.orb)?.glance()
+            Log.i(TAG, "lucy glances at the card")
         }
     }
 
@@ -286,7 +297,7 @@ class MainActivity : Activity() {
         val partial = findViewById<TextView>(R.id.partialCaption)
         val levelBar = findViewById<LevelBarView>(R.id.levelBar)
         val dim = findViewById<View>(R.id.stageDim)
-        val orb = findViewById<EmberOrbView>(R.id.orb)
+        val orb = findViewById<LucyOrbView>(R.id.orb)
 
         val pillText = when (next) {
             VoiceState.THINKING -> "WORKING"
@@ -318,26 +329,26 @@ class MainActivity : Activity() {
         orb.mode = when (next) {
             // Recording borrows the listening body: mic open, leaning
             // in, level-live. The yellow banner carries the distinction.
-            VoiceState.LISTENING, VoiceState.RECORDING -> EmberOrbView.Mode.LISTENING
-            VoiceState.THINKING -> EmberOrbView.Mode.THINKING
-            VoiceState.SPEAKING -> EmberOrbView.Mode.SPEAKING
-            VoiceState.MUTED -> EmberOrbView.Mode.MUTED
-            VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.NIGHT -> EmberOrbView.Mode.WITHDRAWN
-            else -> EmberOrbView.Mode.IDLE
+            VoiceState.LISTENING, VoiceState.RECORDING -> LucyOrbView.Mode.LISTENING
+            VoiceState.THINKING -> LucyOrbView.Mode.THINKING
+            VoiceState.SPEAKING -> LucyOrbView.Mode.SPEAKING
+            VoiceState.MUTED -> LucyOrbView.Mode.MUTED
+            VoiceState.ERROR, VoiceState.OFFLINE, VoiceState.NIGHT -> LucyOrbView.Mode.WITHDRAWN
+            else -> LucyOrbView.Mode.IDLE
         }
         if (enteringListening) {
             orb.wake()
-            Log.i(TAG, "ember perks up")
+            Log.i(TAG, "lucy perks up")
         }
         if (enteringError) {
             orb.puzzled()
-            Log.i(TAG, "ember is puzzled")
+            Log.i(TAG, "lucy is puzzled")
         }
         if (enteringMuted) {
             // Muting lands instead of snapping: the settle beat plays
             // in the fresh red colors, then the orb goes still.
             orb.settle()
-            Log.i(TAG, "ember goes quiet")
+            Log.i(TAG, "lucy goes quiet")
         }
 
         val queuePill = findViewById<TextView>(R.id.queuePill)
@@ -453,6 +464,7 @@ class MainActivity : Activity() {
         }
         activeCard = null
         stageCardHost().removeAllViews()
+        stageCardHost().background = null
         stageCardHost().visibility = View.GONE
         findViewById<View>(R.id.stage).visibility = View.VISIBLE
     }
@@ -462,11 +474,13 @@ class MainActivity : Activity() {
     }
 
     private fun mountCard(layout: Int): View {
-        findViewById<EmberOrbView>(R.id.orb)?.apron = false
-        findViewById<EmberOrbView>(R.id.orb)?.glance()
-        Log.i(TAG, "ember glances at the card")
+        findViewById<LucyOrbView>(R.id.orb)?.apron = false
+        findViewById<LucyOrbView>(R.id.orb)?.glance()
+        Log.i(TAG, "lucy glances at the card")
         val host = stageCardHost()
         host.removeAllViews()
+        // Cards are sheets over the presence, never text on top of her.
+        host.setBackgroundResource(R.drawable.card_sheet)
         val card = LayoutInflater.from(this).inflate(layout, host, false)
         host.addView(card)
         host.visibility = View.VISIBLE
@@ -486,7 +500,6 @@ class MainActivity : Activity() {
         pause.setOnClickListener { toggleTimerPause() }
         cancel.setOnClickListener {
             Log.i(TAG, "timer cancelled: $label")
-            timerTick = null
             stopTimerEngine()
             setRailTimer(null)
             clearCard()
@@ -497,6 +510,9 @@ class MainActivity : Activity() {
         Log.i(TAG, "timer started: $label ${seconds}s")
         timerTick = object : Runnable {
             override fun run() {
+                // A cancelled or replaced chain must not repaint the
+                // rail: only the current tick may run.
+                if (timerTick !== this) return
                 if (timerPaused) return
                 // The card may be showing something else; the rail and
                 // the expiry beep don't care. Card views are null-safe.
@@ -539,8 +555,8 @@ class MainActivity : Activity() {
     private fun expireTimer() {
         timerTick = null
         Log.i(TAG, "timer expired: $timerLabel, beeping")
-        findViewById<EmberOrbView>(R.id.orb)?.celebrate()
-        Log.i(TAG, "ember celebrates the timer")
+        findViewById<LucyOrbView>(R.id.orb)?.celebrate()
+        Log.i(TAG, "lucy celebrates the timer")
         try {
             val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
             tone.startTone(ToneGenerator.TONE_PROP_ACK, 600)
@@ -574,7 +590,7 @@ class MainActivity : Activity() {
     private fun showRecipeCard(intent: Intent) {
         activeCard = "recipe"
         val card = mountCard(R.layout.card_recipe)
-        findViewById<EmberOrbView>(R.id.orb)?.apron = true
+        findViewById<LucyOrbView>(R.id.orb)?.apron = true
         Log.i(TAG, "apron on (placeholder until outfit art)")
         card.findViewById<TextView>(R.id.recipeTitle).text =
             intent.getStringExtra("title") ?: "Recipe"
@@ -612,8 +628,8 @@ class MainActivity : Activity() {
                 name.alpha = if (done) 0.5f else 1f
                 Log.i(TAG, "ingredient ${if (done) "checked" else "unchecked"}: ${name.text}")
                 if (done) {
-                    findViewById<EmberOrbView>(R.id.orb)?.react()
-                    Log.i(TAG, "ember nods")
+                    findViewById<LucyOrbView>(R.id.orb)?.react()
+                    Log.i(TAG, "lucy nods")
                 }
             }
             table.addView(row)
@@ -823,8 +839,8 @@ class MainActivity : Activity() {
         card.findViewById<Button>(R.id.approvalDont).setOnClickListener {
             Log.i(TAG, "approval: declined")
             clearCard()
-            findViewById<EmberOrbView>(R.id.orb)?.settle()
-            Log.i(TAG, "ember accepts the decline")
+            findViewById<LucyOrbView>(R.id.orb)?.settle()
+            Log.i(TAG, "lucy accepts the decline")
             setState(VoiceState.DONE, title = "Okay, I won't.", body = ask, celebrateBeat = false)
         }
     }
@@ -885,9 +901,9 @@ class MainActivity : Activity() {
     // ---------- pairing walkthrough (device-led, rehearsed on a test account) ----------
 
     private val tourSteps = listOf(
-        "Say Hey Ember." to "She turns toward you and listens.",
-        "Tap Ember to mute." to "One tap quiets her instantly.",
-        "Flick Ember." to "A little spin, just for fun.",
+        "Say Hey Lucy." to "She turns toward you and listens.",
+        "Tap Lucy to mute." to "One tap quiets her instantly.",
+        "Flick Lucy." to "A little spin, just for fun.",
         "Say Set a timer." to "Timers just work.",
     )
 
@@ -949,8 +965,8 @@ class MainActivity : Activity() {
                 showNameStep()
             }
             "wake" -> {
-                findViewById<EmberOrbView>(R.id.orb)?.tumble()
-                Log.i(TAG, "ember waves (placeholder until wave art)")
+                findViewById<LucyOrbView>(R.id.orb)?.tumble()
+                Log.i(TAG, "lucy waves (face art)")
                 renderStage(
                     "Ready when you are.",
                     "Open the Muse app, tap Add Device, choose ${settings.name}.",
@@ -962,7 +978,7 @@ class MainActivity : Activity() {
             }
             "account" -> {
                 val who = intent.getStringExtra("account") ?: "Test User"
-                renderStage("Pairing as $who.", "Is this you? Ember will live in this account.", null, null)
+                renderStage("Pairing as $who.", "Is this you? Lucy will live in this account.", null, null)
                 pairButtons("Yes, it is me", "confirm", "Not me", "fail-account")
             }
             "confirm" -> {
@@ -984,8 +1000,8 @@ class MainActivity : Activity() {
             }
             "privacy" -> {
                 renderStage(
-                    "Your kitchen stays yours.",
-                    "Ember hears only after Hey Ember. Flip the mic switch anytime; yellow means recording.",
+                    "Your desk stays yours.",
+                    "Lucy hears only after Hey Lucy. Flip the mic switch anytime; yellow means recording.",
                     null, null,
                 )
                 val preview = findViewById<Button>(R.id.recoveryButton)
@@ -1007,8 +1023,8 @@ class MainActivity : Activity() {
                 }
             }
             "connected" -> {
-                findViewById<EmberOrbView>(R.id.orb)?.celebrate()
-                renderStage("Connected to Ember.", "Her voice is on its way. Say Hey Ember.", null, null)
+                findViewById<LucyOrbView>(R.id.orb)?.celebrate()
+                renderStage("Connected to Lucy.", "Her voice is on its way. Say Hey Lucy.", null, null)
                 if (intent.getBooleanExtra("flow", false)) {
                     pairButtons("Take the tour", "tour", "Done", "done-setup")
                 }
@@ -1022,10 +1038,10 @@ class MainActivity : Activity() {
             "starters" -> showStartersCard(intent)
             "fail-pairing" -> pairFail(
                 "Pairing did not finish.",
-                "No harm done. Ember forgot the attempt.", "Try again", "wake",
+                "No harm done. Lucy forgot the attempt.", "Try again", "wake",
             )
             "fail-find" -> pairFail(
-                "I can't find Portal Ember.",
+                "I can't find ${settings.name}.",
                 "Keep the phone close and Bluetooth on.", "Look again", "wake",
             )
             "fail-wifi" -> pairFail(
@@ -1061,7 +1077,7 @@ class MainActivity : Activity() {
                     SetupStep.Token -> "token"
                     SetupStep.Name -> "name"
                     SetupStep.Pair -> "wake"
-                    SetupStep.HeyEmber -> "privacy"
+                    SetupStep.HeyLucy -> "privacy"
                 }
                 showPairStep(to, Intent().putExtra("flow", true))
             }
@@ -1081,7 +1097,7 @@ class MainActivity : Activity() {
         return intent.hasExtra("state") || intent.hasExtra("card") || intent.hasExtra("tasks") ||
             intent.hasExtra("pair") || intent.hasExtra("sdkToken") || intent.hasExtra("name") ||
             intent.hasExtra("connection") || intent.hasExtra("pairState") || intent.hasExtra("diag") ||
-            intent.hasExtra("lucyCall") || intent.hasExtra("videoSelfTest") || intent.hasExtra("videoOff") ||
+            intent.hasExtra("lucyCall") || intent.hasExtra("heyLucy") || intent.hasExtra("videoSelfTest") || intent.hasExtra("videoOff") ||
             intent.hasExtra("setupFinish") || intent.hasExtra("setupReset") || intent.hasExtra("lucyHome")
     }
 
@@ -1096,7 +1112,7 @@ class MainActivity : Activity() {
             "token" -> SetupStep.Token
             "name" -> SetupStep.Name
             "wake", "account", "confirm", "wifi" -> SetupStep.Pair
-            "privacy" -> SetupStep.HeyEmber
+            "privacy" -> SetupStep.HeyLucy
             else -> null
         } ?: return
         val dots = findViewById<TextView>(R.id.stepDots)
@@ -1238,7 +1254,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // Lab: -e sdkToken mgst_... | -e name "Kitchen" | -e connection <phase>
+    // Lab: -e sdkToken mgst_... | -e name "Office" | -e connection <phase>
     //   [-e connError ...] | -e pairState <state> [-e pairError ...] [-e gadget ...]
     //   | --ez wake true | -e diag 1 | -e setupReset 1 | -e setupFinish 1
     // The Portal has no on-screen keyboard path for tokens, so adb is the
@@ -1286,6 +1302,10 @@ class MainActivity : Activity() {
             settings.wakeEnabled = intent.getBooleanExtra("wake", false)
             lucyWake?.enabled = settings.wakeEnabled
             Log.i(TAG, "wake -> ${settings.wakeEnabled}")
+        }
+        if (intent.hasExtra("heyLucy")) {
+            Log.i(TAG, "lab: simulated hey lucy")
+            onHeyLucy()
         }
         if (intent.hasExtra("setupFinish")) finishSetup()
         if (intent.hasExtra("lucyHome")) {
@@ -1354,7 +1374,7 @@ class MainActivity : Activity() {
         val text = diagnostics(facts)
         text.lines().forEach { Log.i(TAG, "diag: $it") }
         getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText("Ember diagnostics", text))
+            ?.setPrimaryClip(ClipData.newPlainText("Lucy diagnostics", text))
         Toast.makeText(this, "Diagnostics copied", Toast.LENGTH_SHORT).show()
     }
 
@@ -1393,7 +1413,7 @@ class MainActivity : Activity() {
             val shown = demoLevel ?: level
             ui.post {
                 findViewById<LevelBarView>(R.id.levelBar)?.level = shown
-                val orb = findViewById<EmberOrbView>(R.id.orb)
+                val orb = findViewById<LucyOrbView>(R.id.orb)
                 if (state == VoiceState.LISTENING || state == VoiceState.RECORDING) orb?.voiceLevel = shown
             }
         }
@@ -1427,7 +1447,6 @@ class MainActivity : Activity() {
 
     private fun onHeyLucy() {
         if (inCall || state == VoiceState.SPEAKING) return
-        Log.i(TAG, "hey lucy: chime + listening (call start lands after FP looks sane)")
         try {
             val tone = android.media.ToneGenerator(
                 android.media.AudioManager.STREAM_MUSIC, 70)
@@ -1437,10 +1456,35 @@ class MainActivity : Activity() {
             Log.w(TAG, "wake chime failed: ${e.javaClass.simpleName}")
         }
         setState(VoiceState.LISTENING, caption = "")
+        // The wake is the call: ask the daemon to admit one. Its
+        // call-active event re-enters LISTENING with the live mic;
+        // failure lands in ERROR with Try again via call-failed.
+        if (lucy?.linked == true) {
+            Log.i(TAG, "hey lucy: starting call")
+            lucy?.startCall()
+        } else {
+            Log.i(TAG, "hey lucy: link down, call not started")
+        }
     }
 
     private fun wireVideoSurface() {
+        // Double-tap the video hangs up: the one in-call control a desk
+        // device needs, hard to hit by accident, no chrome added. The
+        // SurfaceView consumes taps itself, so it carries the handler too.
+        var lastTapMs = 0L
+        val hangUpOnDoubleTap = {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastTapMs < 400 && inCall) {
+                lastTapMs = 0L
+                Log.i(TAG, "video double-tap: ending call")
+                lucy?.endCall()
+            } else {
+                lastTapMs = now
+            }
+        }
+        findViewById<View>(R.id.videoOverlay).setOnClickListener { hangUpOnDoubleTap() }
         val view = findViewById<android.view.SurfaceView>(R.id.videoSurface)
+        view.setOnClickListener { hangUpOnDoubleTap() }
         view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
             override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                 videoSurface = holder.surface
@@ -1478,7 +1522,29 @@ class MainActivity : Activity() {
         if (lucyVideo != null) return
         val decoder = LucyVideo()
         lucyVideo = decoder
+        decoder.onVideoSize = { w, h -> ui.post { fitVideoSurface(w, h) } }
         decoder.start(surface)
+    }
+
+    /**
+     * Bust crop: the portrait stream overscans a square viewport, so
+     * Lucy fills the frame face-first and is never stretched. The
+     * surface keeps the stream's aspect (uniform scale, no warp); the
+     * viewport's clip does the cropping, and the black around the
+     * square is the overlay itself.
+     */
+    private fun fitVideoSurface(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        val view = findViewById<android.view.SurfaceView>(R.id.videoSurface)
+        val viewport = 800 // square, full screen height
+        val params = view.layoutParams as android.widget.FrameLayout.LayoutParams
+        params.width = viewport
+        params.height = (viewport.toFloat() * h / w).toInt()
+        params.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+        // Start the crop just above her head: shoulders, not shoes.
+        params.topMargin = -(params.height * BUST_TOP_FRACTION).toInt()
+        view.layoutParams = params
+        Log.i(TAG, "lucy video bust ${params.width}x${params.height} from ${w}x$h, top ${params.topMargin}")
     }
 
     private fun stopVideoDecoder() {
@@ -1689,8 +1755,9 @@ class MainActivity : Activity() {
 
     private fun tickClock() {
         val now = Calendar.getInstance().time
-        findViewById<TextView>(R.id.clock).text =
-            SimpleDateFormat("h:mm", Locale.US).format(now)
+        val time = SimpleDateFormat("h:mm", Locale.US).format(now)
+        findViewById<TextView>(R.id.clock).text = time
+        findViewById<TextView>(R.id.videoClock)?.text = time
         findViewById<TextView>(R.id.date).text =
             SimpleDateFormat("EEE, MMM d", Locale.US).format(now)
     }
@@ -1698,6 +1765,9 @@ class MainActivity : Activity() {
     // ---------- live mic level: MicFeed, the single recorder (see it) ----------
 
     companion object {
-        private const val TAG = "EmberCharm"
+        private const val TAG = "LucyCharm"
+
+        /** Crop starts this far down the portrait stream (0 = top). */
+        private const val BUST_TOP_FRACTION = 0.015f
     }
 }

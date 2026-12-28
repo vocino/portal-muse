@@ -15,12 +15,15 @@ conversation). Margins 48px, radius 32px, gaps >= 24px.
 
 Baseline: `evidence/ui-before-1.png`.
 
-## Prereq gate (before any UI item)
+## Prereq gate (before any UI item) — status Dec 28
 
-The goal says setup stays green after this pass. Honest ledger:
-pairing is proven green; voice, captions, wake, and recovery are NOT
-green yet (colon-gate blocker, see STATE.md). They must go green
-FIRST, or "still green" is hollow.
+Status: written before the homelink-over-USB pivot. The colon-gate
+blocker below was on the old Ember-pairing path and is off-path now;
+voice both directions, live captions on voice calls, wake-starts-call,
+and daemon-drop + reboot recovery have since been proven on hardware
+(see STATE.md and RUNLOG.md). Still genuinely owed: wake true-positive
+on a live voice, captions on video calls (upstream-blocked), breakage
+rest. Original ledger kept below.
 
 - [x] G0 Fresh `android/` module scaffolds, builds, installs (old source dropped per user call).
 - [ ] G1 Colon-gate fix in, tap-to-talk call proves refresh + VMs.

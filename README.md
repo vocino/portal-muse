@@ -1,22 +1,34 @@
 # Portal Muse
 
-A first-generation Facebook Portal (aloha) becoming a kitchen home for
-a Muse: a Charm-style voice interface on the 10-inch screen, paired
-through a BLE bridge the Portal's firmware can't provide itself.
+A first-generation Facebook Portal (aloha) as a home-office desk
+companion for a Muse: Lucy's voice/video interface on the 10-inch
+screen over USB. (It started life as a kitchen device; "kitchen" in
+older notes is where the rehearsals happened.)
 
-Two halves, one repo:
+Current path (Dec 27–28): the Portal rides the existing homelink
+pairing over USB (`adb reverse` TCP 18700/18701); no BLE bridge is in
+the loop. The C5 bridge is parked fallback hardware and the old kiosk
+is parked while Lucy reigns. Details live in `STATE.md`, with the
+latest session in `RUNLOG.md`.
 
-- `android/` — Ember Charm UI (`com.vocino.embercharm`): three-zone
-  landscape layout, voice states, semantic cards, device-led pairing
-  walkthrough. Proven item by item with screenshots on real hardware
-  (see `UI-PASS.md`, `REPORT.md`, `docs/screens/`).
-- `bridge-firmware/` + `bridge-control/` — XIAO ESP32-C5 Gadget SDK
-  firmware: stock control plus a bridge that advertises the gadget,
-  takes the phone's approval, and delivers device tokens to the Portal
-  receiver over the LAN. Currently parked in favor of an official
-  HomeLink device; the proven pairing run is documented in `STATE.md`.
-- `tools/` — fake Portal receiver and serial helpers used for
-  synthetic plumbing tests.
+Repo map:
+
+- `android/` — Lucy Charm UI (`com.vocino.embercharm`, label "Lucy
+  Charm"): centered presence layout, voice states, semantic cards,
+  wake/tap-to-ask, video overlay. Proven with screenshots on real
+  hardware (see `UI-PASS.md`, `REPORT.md`, `docs/screens/`).
+- `lucy-voice/` — repo-owned Zetatech daemon driving voice/video
+  calls against the existing pairing, plus the USB framing protocol,
+  unit tests, and the systemd unit. `homelink/portal_forward.py` is
+  the stdlib-only relay deployed to the homelink service venv so Lucy
+  can invoke `portal.*` commands from conversation.
+- `bridge-firmware/` + `bridge-control/` — parked XIAO ESP32-C5
+  bridge path (stock control plus the provision-then-POST bridge).
+  The proven pairing run is history in `STATE.md`, not the live path.
+- `tools/` — `portal-lucy.sh` one-command control
+  (`start|stop|restart|status`), the HOME/reverse/foreground
+  watchdog service + script, and the retired fake Portal receiver and
+  serial helpers from the synthetic plumbing tests.
 
 ![ambient](docs/screens/ambient-day.png)
 ![recipe](docs/screens/recipe.png)

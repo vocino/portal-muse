@@ -1,4 +1,4 @@
-# Portal Ember — build notes (fresh start, Dec 25 2026)
+# Portal Lucy — build notes (Dec 25 2026 – present; status current Dec 28)
 
 Goal: pair a first-gen Portal (Ember app) to Muse via a XIAO ESP32-C5 BLE
 bridge, rehearsed to a test account first. PC repo intentionally NOT
@@ -442,27 +442,56 @@ re-verified through the feed (2 MB, 0 dropped, 0 crashes).
   text. Fixed (cancel + alpha reset first). Built, NOT installed
   — V asked for a calm screen; verify on next engagement.
 
-## Overnight park (Dec 25, 22:00)
+## Overnight park (Dec 25, 22:00) — resumed Dec 27, see RUNLOG
 
 - V asked for calm: kiosk is HOME + foreground (ambient, night
   dim), charm force-stopped, no daemon running, nothing speaks.
 - Wake FP so far: 0 in ~20 min of live kitchen conversation.
   True positive still needs V's "hey lucy".
-- MORNING RESUME: install the built APK (race fix), set HOME to
-  charm, force-stop kiosk, start charm, start the daemon. Then:
-  wake proof with V, volume-ear check, breakage rest (wifi drop,
-  app kill), kitchen test.
+- MORNING RESUME (executed Dec 27, see RUNLOG bring-up): reinstalled
+  the built APK (race fix), set HOME to charm, force-stopped kiosk,
+  started charm + daemon. Current steady state: charm is HOME +
+  foreground, kiosk parked, `lucyd.service` (system) + user watchdog
+  own the runtime via `tools/portal-lucy.sh`. Still owed: voice wake
+  proof with V (mic deliberately muted for testing), volume-ear
+  check, breakage rest (wifi drop, app kill), desk test with V.
 - V asks standing: say "hey lucy"; 5x volume-up; reply loudness;
   Muse app peek at `portal-probe-1`.
 
+## Location (Dec 28)
+
+The Portal is no longer a kitchen device: it lives on the home office
+desk. "Kitchen" elsewhere in these notes is history (rehearsal network,
+mic-mute window, far-field wake phrasing); forward work below is
+near-field at the desk.
+
+## Status (Dec 28) — what changed since Dec 25
+
+Dec 27 is recorded in RUNLOG.md (uncommitted working-tree file): video
+layout fix, device commands at every layer, wake now starts the call,
+`lucyd.service` + watchdog + one-command control, in-call hang-up,
+polish pass (square bust crop, seamless backdrop, face asset),
+reboot recovery proven. Daemon suite 27/27 green. Working tree also
+carries the Lucy rename pass (orb/settings/labels/theme, package name
+kept) plus new `lucy_face` / caption / card-sheet assets.
+
+Superseded framing above: the colon-gate voice blocker was on the old
+Ember-pairing path and is off-path since the homelink-over-USB pivot;
+the mic/turn/volume walls of Dec 25 night resolved into "mic
+ deliberately muted for testing, turns otherwise flow" plus
+replies-as-media routing. Captions on video calls stay upstream-blocked
+(`VideoCall` takes no event callback); the light stream backdrop is a
+server-side property with no client-selectable variant.
+
 ## Next
 
-1. ~~Admission probe~~ GREEN (see above).
-2. ~~USB transport + echo~~ GREEN (see above).
-3. ~~First live voice call~~ GREEN (see above).
-4. ~~Live video call~~ GREEN (see above).
-2. USB transport + daemon: Portal PCM in, reply PCM out, H.264 out.
-3. Portal audio/video ends + captions/state/cards on the text link.
-4. Hey Lucy local wake with pre-roll, gated on kitchen metrics.
-5. Charm-wide Lucy pass + screenshot every state on hardware.
-6. Breakage suite, then kitchen test with V.
+1. ~~Admission / USB echo / first voice call / live video call~~ GREEN.
+2. ~~USB transport + daemon + Portal ends + video layout + services~~
+   GREEN (Dec 27, RUNLOG).
+3. Hey Lucy local wake with pre-roll, gated on desk metrics
+   (near-field now, not six-foot). Mechanism GREEN (wake starts the
+   call); true-positive proof needs V's voice + unmuted mic.
+4. Voice end to end for `portal.*` commands (layers GREEN; only the
+   spoken trigger waits on the mic).
+5. Charm-wide Lucy copy/polish sweep + screenshot every state on hardware.
+6. Breakage rest (Wi-Fi drop, app kill), then desk test with V.

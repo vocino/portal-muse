@@ -151,7 +151,7 @@ class MicFeed {
     }
 
     companion object {
-        private const val TAG = "EmberCharm"
+        private const val TAG = "LucyCharm"
         const val RATE = 16000
     }
 }

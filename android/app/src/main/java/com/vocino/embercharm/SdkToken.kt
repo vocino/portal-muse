@@ -41,7 +41,7 @@ fun savedTokenCheck(paired: Boolean?, status: ConnectionStatus?): TokenCheck = w
     else -> TokenCheck.Offline(status.error.ifEmpty { "no connection" })
 }
 
-/** Verdict copy for the Ember stage. Shared by setup and any future settings row. */
+/** Verdict copy for the setup stage. Shared by setup and any future settings row. */
 fun TokenCheck.line(): String = when (this) {
     TokenCheck.Malformed -> "That isn't a Muse token. It starts with mgst_."
     TokenCheck.Checking -> "Saved. Reconnecting to Muse…"

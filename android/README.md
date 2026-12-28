@@ -1,6 +1,6 @@
-# Ember Charm (fresh)
+# Lucy Charm (fresh)
 
-A fresh take on the Portal Ember interface: a Muse Charm in a wide
+Lucy's interface on the Portal: a Muse Charm in a wide
 view. Built directly against the Charm spec, proven item by item with
 screenshots on the actual Portal hardware.
 
@@ -10,4 +10,4 @@ screenshots on the actual Portal hardware.
 - Reference screen 1280x800 landscape.
 
 Open design questions: display typeface (system sans until one earns
-it), Ember character art (programmatic orb placeholder for now).
+it), character art (her portrait in a neon rim; gradient fallback).

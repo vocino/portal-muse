@@ -519,7 +519,7 @@ class LucyLink {
     }
 
     companion object {
-        private const val TAG = "EmberCharm"
+        private const val TAG = "LucyCharm"
         const val LINK_PORT = 18700
         const val SAMPLE_RATE = 24000
         const val FRAME_SAMPLES = 960

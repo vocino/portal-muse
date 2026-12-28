@@ -97,7 +97,14 @@ Evidence under `android/evidence/` (local-only, gitignored).
   `-e state`; leaving PAIRING clears pair artifacts (fixed a linger
   bug this work exposed); IME Done fires once (down-only guard).
 
-## Deliberately deferred
+## Deliberately deferred — status Dec 28
+
+Status: the Vosk row below is half-done — the spotter is armed in the
+app and wake now starts the call (mechanism proven by lab trigger);
+true-positive proof on a live voice is still owed. DirectGatt stays
+deferred (the live path is homelink-over-USB, not BLE). Overlay bar,
+settings, and probe app remain future passes. Original notes kept
+below.
 
 - **DirectGatt BLE on the Portal.** Their biggest moat: binding the
   exported GattService and speaking IBluetoothGatt solves no-BLE

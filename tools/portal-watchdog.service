@@ -1,0 +1,12 @@
+[Unit]
+Description=Portal Lucy watchdog (HOME/reverse/foreground keeper)
+After=lucyd.service
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'while true; do /home/zeta/Code/portal-muse/tools/portal-watchdog.sh; sleep 30; done'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

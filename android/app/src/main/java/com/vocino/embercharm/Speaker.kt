@@ -8,7 +8,7 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Ember's voice: framework TTS, no dependencies. The Portal ships
+ * Lucy's voice: framework TTS, no dependencies. The Portal ships
  * Facebook TTS services but sets no default synth, so engines are
  * probed at runtime — default first, then whatever is installed.
  * Until an engine answers, she is captions-only and says so in the
@@ -112,7 +112,7 @@ class Speaker(context: Context) {
         }
         if (text.isBlank()) return
         val id = UUID.randomUUID().toString().take(8)
-        Log.i(TAG, "ember says ($id): ${text.take(80)}")
+        Log.i(TAG, "lucy says ($id): ${text.take(80)}")
         try {
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
         } catch (e: Exception) {
@@ -137,6 +137,6 @@ class Speaker(context: Context) {
     }
 
     private companion object {
-        const val TAG = "EmberCharm"
+        private const val TAG = "LucyCharm"
     }
 }

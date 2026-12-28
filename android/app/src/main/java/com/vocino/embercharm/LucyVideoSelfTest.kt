@@ -16,7 +16,7 @@ import java.nio.ByteBuffer
  */
 object LucyVideoSelfTest {
 
-    private const val TAG = "EmberCharm"
+    private const val TAG = "LucyCharm"
     private const val WIDTH = 640
     private const val HEIGHT = 480
     private const val FPS = 25

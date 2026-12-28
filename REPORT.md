@@ -50,7 +50,16 @@ hardware-mute mirror (`evidence/kiosk-after-pass.png`). Pairing state
 untouched: nothing unpaired the Portal. Watchdog restart lines in
 logcat are disable-window artifacts only; silent since re-enable.
 
-## Owed, labeled in UI-PASS.md, not hidden
+## Owed, labeled in UI-PASS.md, not hidden — status Dec 28
+
+Status: the voice/video backend this report awaited is now largely
+proven (admission, USB echo, live voice + video calls, device commands
+at every layer; see STATE.md and RUNLOG.md). The colon-gate item below
+was on the old Ember-pairing path and is off-path since the
+homelink-over-USB pivot; live re-pair never happens on the live path.
+Remaining from this list: character art, chimes, wake true-positive on
+a live voice, captions on video calls (upstream-blocked), breakage
+rest. Original wording kept below.
 
 Character art (wave/lean/turn, outfits, apron, blink), start/stop
 chimes, and the voice backend (wake/Vosk/cloud) with G1-G3 (colon-gate

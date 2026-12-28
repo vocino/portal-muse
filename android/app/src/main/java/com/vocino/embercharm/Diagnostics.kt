@@ -18,7 +18,7 @@ data class DiagnosticFacts(
 )
 
 fun diagnostics(f: DiagnosticFacts): String = listOf(
-    "Ember Charm ${f.version}",
+    "Lucy Charm ${f.version}",
     "Device: ${f.manufacturer} ${f.model}, Android ${f.release}",
     "Name: ${f.name}",
     "Token: ${if (f.hasToken) "set" else "not set"}",
@@ -26,5 +26,5 @@ fun diagnostics(f: DiagnosticFacts): String = listOf(
     "Connection: ${f.connection?.phase ?: "unknown"}" +
         (f.connection?.error?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""),
     "Pairing: ${f.pairing?.let { "${it.state} ${it.name} ${it.error}".trim() } ?: "not opened"}",
-    "Hey Ember: ${if (f.wakeEnabled) "on" else "off"}",
+    "Hey Lucy: ${if (f.wakeEnabled) "on" else "off"}",
 ).joinToString("\n")

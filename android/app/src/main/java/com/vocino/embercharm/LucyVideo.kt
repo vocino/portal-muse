@@ -45,6 +45,10 @@ class LucyVideo {
     var videoSize = ""
         private set
 
+    /** Called (decode thread) when the stream's real size is known. */
+    @Volatile
+    var onVideoSize: ((Int, Int) -> Unit)? = null
+
     fun start(surface: Surface) {
         if (!running.compareAndSet(false, true)) return
         units.clear()
@@ -150,6 +154,7 @@ class LucyVideo {
                                 val h = if (f.containsKey(MediaFormat.KEY_HEIGHT)) f.getInteger(MediaFormat.KEY_HEIGHT) else 0
                                 videoSize = "${w}x$h"
                                 Log.i(TAG, "lucy video size $videoSize")
+                                if (w > 0 && h > 0) onVideoSize?.invoke(w, h)
                             }
                             else -> {
                                 if (outIndex >= 0) {
@@ -191,7 +196,7 @@ class LucyVideo {
     }
 
     companion object {
-        private const val TAG = "EmberCharm"
+        private const val TAG = "LucyCharm"
 
         /**
          * A hardware AVC decoder by explicit name. createDecoderByType

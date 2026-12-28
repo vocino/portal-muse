@@ -12,13 +12,13 @@ import android.view.View
 import kotlin.math.sin
 
 /**
- * Placeholder Ember: a warm breathing orb until character art lands.
+ * Lucy presence: her portrait in a neon rim over a breathing fallback.
  *
  * Performance contract (measured on the Portal, smooth or bug): the
  * gradient is baked to a bitmap and rebuilt only when colors, size, or
  * glow quantum change; frames blit at 30 fps; MUTED draws once.
  */
-class EmberOrbView @JvmOverloads constructor(
+class LucyOrbView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
@@ -28,12 +28,24 @@ class EmberOrbView @JvmOverloads constructor(
     }
 
     private val blitPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val core = 0xFFFFC890.toInt()
-    private val mid = 0xFFB25A1E.toInt()
+    // Ice-cyan core over deep teal,
+    // with a neon rim (cyan, magenta sweep) drawn over the gradient.
+    private val core = 0xFFD9F7FF.toInt()
+    private val mid = 0xFF0B4A5E.toInt()
     private val dst = RectF()
 
     private var orbBitmap: Bitmap? = null
     private var bakedKey: String = ""
+
+    /** Lucy's portrait for the presence; the gradient is the fallback. */
+    private val faceBitmap: Bitmap? by lazy {
+        try {
+            android.graphics.BitmapFactory.decodeResource(resources, R.drawable.lucy_face)
+        } catch (e: Exception) {
+            null
+        }
+    }
+    private val facePath = android.graphics.Path()
 
     var mode: Mode = Mode.IDLE
 
@@ -53,6 +65,9 @@ class EmberOrbView @JvmOverloads constructor(
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = 0x99FFF6E8.toInt()
+    }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
     }
 
     /** Apron placeholder: context warmth until outfit art lands. */
@@ -222,13 +237,17 @@ class EmberOrbView @JvmOverloads constructor(
             scale += 0.06f * pop
             glow += 0.2f * pop
         }
-        // Blink: a ~180 ms brightness dip. She blinks at rest, while
-        // thinking, and while speaking — never mid-listen (attending),
-        // muted (still), or withdrawn (asleep, dim already). Alpha-only
-        // at blit: the baked gradient is untouched, so a blink costs no
-        // rebake.
+        // Blink: a ~180 ms brightness dip on the gradient fallback.
+        // She blinks at rest, while thinking, and while speaking —
+        // never mid-listen (attending), muted (still), or withdrawn
+        // (asleep, dim already). Alpha-only at blit: the baked gradient
+        // is untouched, so a blink costs no rebake. Gated off the
+        // portrait: on a photo the same dip reads as a light flicker,
+        // not a blink, cycling every BLINK_PERIOD_S on the home screen.
+        val faceForBlink = faceBitmap
         var blinkDip = 0f
-        if (mode == Mode.IDLE || mode == Mode.THINKING || mode == Mode.SPEAKING) {
+        if (faceForBlink == null &&
+            (mode == Mode.IDLE || mode == Mode.THINKING || mode == Mode.SPEAKING)) {
             val cycle = t % BLINK_PERIOD_S
             if (cycle < BLINK_LEN_S) {
                 blinkDip = maxOf(blinkDip, sin((cycle / BLINK_LEN_S * Math.PI).toFloat()))
@@ -278,8 +297,8 @@ class EmberOrbView @JvmOverloads constructor(
             shiftX += width * 0.02f * sin(sincePuzzled * Math.PI.toFloat() * 2f)
         }
         if (apron && mode != Mode.MUTED && mode != Mode.WITHDRAWN) {
-            coreColor = 0xFFFF7A2E.toInt()
-            midColor = 0xFFC23E12.toInt()
+            coreColor = 0xFFFFD9EC.toInt()
+            midColor = 0xFF6E0B3A.toInt()
         }
 
         val bmp = orbBitmap(width, height, coreColor, midColor, glow)
@@ -293,7 +312,47 @@ class EmberOrbView @JvmOverloads constructor(
         )
         val alpha = if (mode == Mode.THINKING) 225 + 30 * breath else baseAlpha.toFloat()
         blitPaint.alpha = (alpha * (1f - 0.45f * blinkDip) * (1f - 0.3f * settleDip)).toInt().coerceIn(0, 255)
-        canvas.drawBitmap(bmp, null, dst, blitPaint)
+        val face = faceForBlink
+        if (face != null) {
+            // Her face, circle-clipped to the orb; breathing and leans
+            // ride on dst/alpha, same as the gradient did. Blinks do
+            // not: the brightness dip stays on the fallback (see above).
+            facePath.reset()
+            facePath.addCircle(dst.centerX(), dst.centerY(), dst.width() * 0.485f,
+                android.graphics.Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(facePath)
+            canvas.drawBitmap(face, null, dst, blitPaint)
+            canvas.restore()
+            if (mode == Mode.MUTED) {
+                rimPaint.style = Paint.Style.FILL
+                rimPaint.color = 0xFF8E3B3B.toInt()
+                rimPaint.alpha = 70
+                canvas.drawCircle(dst.centerX(), dst.centerY(), dst.width() * 0.485f, rimPaint)
+                rimPaint.style = Paint.Style.STROKE
+            }
+        } else {
+            canvas.drawBitmap(bmp, null, dst, blitPaint)
+        }
+
+        // Neon rim: a cyan ring at her edge, with a magenta sweep that
+        // travels slowly while she is present. Muted stays red and still.
+        val rimCx = dst.centerX()
+        val rimCy = dst.centerY()
+        val rimR = dst.width() * 0.485f
+        rimPaint.strokeWidth = rimR * 0.045f
+        rimPaint.color = if (mode == Mode.MUTED) 0xFFDE7B7B.toInt() else 0xFF38E8FF.toInt()
+        rimPaint.alpha = (blitPaint.alpha * (0.55f + 0.35f * glow)).toInt().coerceIn(0, 255)
+        canvas.drawCircle(rimCx, rimCy, rimR, rimPaint)
+        if (mode != Mode.MUTED && mode != Mode.WITHDRAWN) {
+            rimPaint.color = 0xFFFF3E9A.toInt()
+            rimPaint.alpha = (blitPaint.alpha * 0.8f).toInt().coerceIn(0, 255)
+            val sweepStart = (t * 24f) % 360f // one slow lap per 15 s
+            canvas.drawArc(
+                rimCx - rimR, rimCy - rimR, rimCx + rimR, rimCy + rimR,
+                sweepStart, 64f, false, rimPaint,
+            )
+        }
 
         val sinceTumble = (now - tumbleAt) / 800f
         if (sinceTumble in 0f..1f) {

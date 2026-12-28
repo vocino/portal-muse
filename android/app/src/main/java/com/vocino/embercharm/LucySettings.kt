@@ -8,7 +8,7 @@ import android.content.Context
  * [tokenHint]. Mirrors wobsoriano's Settings minus the voice/backend keys,
  * which land with the backend they configure.
  */
-class EmberSettings(context: Context) {
+class LucySettings(context: Context) {
     private val prefs = context.getSharedPreferences("embercharm", Context.MODE_PRIVATE)
 
     var name: String
@@ -48,13 +48,13 @@ class EmberSettings(context: Context) {
         } ?: SetupProgress.NotStarted
         set(value) = prefs.edit().putString(KEY_SETUP, value.name).apply()
 
-    /** The "Hey Ember" switch. The listener lands with the voice backend. */
+    /** The "Hey Lucy" switch. The listener lands with the voice backend. */
     var wakeEnabled: Boolean
         get() = prefs.getBoolean(KEY_WAKE, false)
         set(value) = prefs.edit().putBoolean(KEY_WAKE, value).apply()
 
     /**
-     * Lucy's kitchen screen: boot straight to ambient, never the token
+     * Lucy's desk screen: boot straight to ambient, never the token
      * and pairing flow. The daemon over USB is the backend; the lucy
      * link drives the connection pill. Set once per install via lab.
      */
@@ -74,7 +74,7 @@ class EmberSettings(context: Context) {
     }
 
     private companion object {
-        const val DEFAULT_NAME = "Portal Ember"
+        const val DEFAULT_NAME = "Lucy Portal"
         const val KEY_NAME = "name"
         const val KEY_TOKEN = "sdkToken"
         const val KEY_PAIRED = "paired"

@@ -1,0 +1,16 @@
+[Unit]
+Description=Lucy voice/video daemon for the Portal (portal-muse)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/zeta/Code/portal-muse/lucy-voice
+ExecStart=/home/zeta/Code/portal-muse/lucy-voice/.venv/bin/python /home/zeta/Code/portal-muse/lucy-voice/lucyd.py --video -v
+Restart=always
+RestartSec=5
+# Tokens never in argv/logs: the daemon reads the pairing store itself.
+
+[Install]
+WantedBy=multi-user.target

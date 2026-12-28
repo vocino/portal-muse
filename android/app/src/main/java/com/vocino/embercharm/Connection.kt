@@ -59,8 +59,8 @@ val ConnectionStatus.online: Boolean
  * says so until the backend reports either way.
  */
 fun ambientLine(status: ConnectionStatus, wakeReady: Boolean?, wakeNote: String?): String = when {
-    status.online && wakeReady == true -> "Say “Hey Ember”, or tap Ember"
-    status.online -> wakeNote ?: "Tap Ember to ask"
+    status.online && wakeReady == true -> "Say “Hey Lucy”, or tap Lucy"
+    status.online -> wakeNote ?: "Say Hey Lucy, or tap to ask"
     status.phase == ConnectionPhase.Unknown ||
         status.phase == ConnectionPhase.Starting ||
         status.phase == ConnectionPhase.Connecting ||

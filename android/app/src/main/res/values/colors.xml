@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="void_black">#0A0908</color>
+    <!-- The video stream's own backdrop (measured flat 251,251,251 in
+         the rendered frames): the call frame matches it exactly so the
+         letterbox seam disappears. -->
+    <color name="stream_backdrop">#FBFBFB</color>
+    <color name="on_stream">#26201B</color>
     <color name="cream">#FFF6E8</color>
     <color name="secondary">#C9BFAE</color>
     <color name="card_fill">#1C1A17</color>
     <color name="row_fill">#2A2723</color>
-    <color name="ember_glow">#FF9A3C</color>
+    <color name="lucy_glow">#FF9A3C</color>
     <color name="recording_yellow">#FFD21F</color>
     <color name="muted_red">#DE7B7B</color>
     <color name="ok_green">#7BD88A</color>
